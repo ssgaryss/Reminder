@@ -7,15 +7,17 @@
     <Nullable>enable</Nullable>
     <RootNamespace>RestReminder</RootNamespace>
     <AssemblyName>RestReminder</AssemblyName>
-    <Product>晚安提醒</Product>
-    <AssemblyTitle>晚安提醒</AssemblyTitle>
-    <Description>每日 23:00 提醒休息并让电脑休眠</Description>
+    <Product>桌面提醒</Product>
+    <AssemblyTitle>桌面提醒</AssemblyTitle>
+    <Description>桌面宠物、每日定时和间隔提醒</Description>
+    <Version>2.0.0</Version>
     <ApplicationIcon>Moon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />
+    <Resource Include="Pet.png" />
     <Compile Remove="tests\**\*.cs" />
   </ItemGroup>
 </Project>

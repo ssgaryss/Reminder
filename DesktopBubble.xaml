@@ -1,0 +1,57 @@
+<Window x:Class="RestReminder.DesktopBubble"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:RestReminder"
+        Title="桌面提醒" Width="100" Height="100" WindowStyle="None"
+        AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True" Focusable="False"
+        WindowStartupLocation="Manual" FontFamily="Microsoft YaHei UI"
+        MouseMove="MoveBubble" MouseLeftButtonUp="EndDrag">
+    <Border x:Name="Orb" Cursor="Hand" Background="Transparent"
+            AutomationProperties.Name="桌面提醒，双击打开，右键显示菜单"
+            MouseLeftButtonDown="StartDrag" ToolTipOpening="ShowStatus"
+            ToolTipService.InitialShowDelay="250" ToolTipService.ShowDuration="15000">
+        <Border.ToolTip>
+            <ToolTip Placement="Mouse" Background="#171D36" BorderBrush="#48537C"
+                     Foreground="#F5F6FF" FontFamily="Microsoft YaHei UI" Padding="11,8">
+                <StackPanel>
+                    <TextBlock x:Name="Status" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="双击打开 · 拖动移位 · 右键菜单" Margin="0,4,0,0" Foreground="#C4CDEB"/>
+                </StackPanel>
+            </ToolTip>
+        </Border.ToolTip>
+        <Border.ContextMenu>
+            <ContextMenu FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#F5F6FF">
+                <ContextMenu.Template>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="#171D36" BorderBrush="#48537C" BorderThickness="1" Padding="4" CornerRadius="10">
+                            <StackPanel IsItemsHost="True"/>
+                        </Border>
+                    </ControlTemplate>
+                </ContextMenu.Template>
+                <ContextMenu.ItemContainerStyle>
+                    <Style TargetType="MenuItem">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="MenuItem">
+                                    <Border x:Name="Row" Padding="14,8" Background="Transparent" CornerRadius="6">
+                                        <ContentPresenter ContentSource="Header"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="#34426C"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ContextMenu.ItemContainerStyle>
+                <MenuItem Header="打开桌面提醒" Click="RestoreWindow"/>
+                <MenuItem Header="退出" Click="ExitReminder"/>
+            </ContextMenu>
+        </Border.ContextMenu>
+        <Image x:Name="Pet" Source="{x:Static local:PetImage.Current}"
+               Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+    </Border>
+</Window>

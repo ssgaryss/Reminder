@@ -1,55 +1,152 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace RestReminder
 {
-    // Time values passed to this class come from the same monotonic stopwatch.
-    internal sealed class ReminderSession
+    // One popup at a time. Previews never delay a real reminder.
+    internal sealed class ReminderSession : IDisposable
     {
-        internal const int CountdownSeconds = 60;
-        internal const int SnoozeMinutes = 10;
-        internal enum Result { Waiting, Show, Hibernate, Skip }
+        private static readonly string[] Activities = { "起来站一站", "起来走一走", "伸个懒腰，放松一下" };
+        private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private readonly ReminderClock clock = new ReminderClock();
+        private readonly Queue<ReminderItem> pending = new Queue<ReminderItem>();
+        private readonly Action changed;
+        private readonly Func<DesktopBubble?> getPet;
+        private ActivityToast? open;
+        private ReminderItem? showing;
+        private int activityIndex, previewIndex;
+        private DateTime lastCheck;
+        private bool locked, suspended, disconnected, disposed;
 
-        private TimeSpan lastTick;
-        private TimeSpan deadline = TimeSpan.FromSeconds(CountdownSeconds);
-        private bool snoozed;
-        private bool finished;
-
-        internal double SecondsLeft => Math.Max(0, (deadline - lastTick).TotalSeconds);
-        internal bool IsSnoozed => snoozed;
-
-        // Ignore late launches, including manually running the task in the daytime.
-        internal static bool IsOnTime(DateTime localTime) => localTime.Hour == 23 && localTime.Minute < 5;
-
-        internal void Snooze(TimeSpan now)
+        internal ReminderSession(Action changed, Func<DesktopBubble?> getPet)
         {
-            if (finished || snoozed) return;
-            lastTick = now;
-            snoozed = true;
-            deadline = now + TimeSpan.FromMinutes(SnoozeMinutes);
+            this.changed = changed;
+            this.getPet = getPet;
+            timer.Tick += Tick;
+            SystemEvents.PowerModeChanged += PowerChanged;
+            SystemEvents.SessionSwitch += SessionChanged;
+            lastCheck = DateTime.Now;
+            timer.Start();
         }
 
-        internal Result Tick(TimeSpan now)
+        internal DateTime? NextDue(ReminderItem item) => clock.NextDue(item);
+
+        internal void Sync(List<ReminderItem> items)
         {
-            if (finished) return Result.Waiting;
-            // A missed stretch of ticks can mean standby or a frozen UI. Never
-            // hibernate immediately when the user regains control of the desktop.
-            if (now - lastTick > TimeSpan.FromSeconds(15))
-            {
-                finished = true;
-                return Result.Skip;
-            }
+            clock.Sync(items, DateTime.Now);
+            var active = pending.Where(items.Contains).ToList();
+            pending.Clear();
+            foreach (var item in active) pending.Enqueue(item);
+            if (showing != null && !items.Contains(showing)) open?.Close();
+        }
 
-            lastTick = now;
-            if (now < deadline) return Result.Waiting;
-            if (snoozed)
+        private void Tick(object? sender, EventArgs e)
+        {
+            var now = DateTime.Now;
+            if (now < lastCheck || now - lastCheck > TimeSpan.FromMinutes(2))
             {
-                snoozed = false;
-                deadline = now + TimeSpan.FromSeconds(CountdownSeconds);
-                return Result.Show;
+                Reset(now);
+                return;
             }
+            lastCheck = now;
+            var due = clock.Tick(now);
+            if (due.Count == 0) return;
+            foreach (var item in due)
+                if (!pending.Contains(item)) pending.Enqueue(item);
+            changed();
+            if (open?.IsPreview == true) open.Close();
+            PresentNext();
+        }
 
-            finished = true;
-            return Result.Hibernate;
+        internal void Preview(ReminderItem item)
+        {
+            if (open?.IsPreview == false) return;
+            open?.Close();
+            Present(item, true);
+        }
+
+        private void PresentNext()
+        {
+            if (!disposed && timer.IsEnabled && open == null && pending.Count > 0)
+                Present(pending.Dequeue(), false);
+        }
+
+        private void Present(ReminderItem item, bool preview)
+        {
+            string title = item.Title;
+            if (item.RotateActivity)
+                title = Activities[(preview ? previewIndex++ : activityIndex) % Activities.Length];
+            var popup = new ActivityToast(title, item.ScheduleText, preview, getPet());
+            open = popup;
+            showing = item;
+            popup.Closed += (_, _) =>
+            {
+                open = null;
+                showing = null;
+                if (!preview && !disposed)
+                {
+                    if (popup.Snoozed)
+                    {
+                        clock.Snooze(item, DateTime.Now);
+                        changed();
+                    }
+                    else if (item.RotateActivity) activityIndex++;
+                }
+                PresentNext();
+            };
+            popup.Show();
+        }
+
+        private void PowerChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode != PowerModes.StatusChange)
+                OnStateChange(() => suspended = e.Mode == PowerModes.Suspend);
+        }
+
+        private void SessionChanged(object sender, SessionSwitchEventArgs e)
+        {
+            switch (e.Reason)
+            {
+                case SessionSwitchReason.SessionLock: OnStateChange(() => locked = true); break;
+                case SessionSwitchReason.SessionUnlock: OnStateChange(() => locked = false); break;
+                case SessionSwitchReason.ConsoleDisconnect:
+                case SessionSwitchReason.RemoteDisconnect: OnStateChange(() => disconnected = true); break;
+                case SessionSwitchReason.ConsoleConnect:
+                case SessionSwitchReason.RemoteConnect: OnStateChange(() => disconnected = false); break;
+            }
+        }
+
+        private void OnStateChange(Action update)
+        {
+            timer.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() =>
+            {
+                if (disposed) return;
+                update();
+                timer.IsEnabled = !locked && !suspended && !disconnected;
+                Reset(DateTime.Now);
+            }));
+        }
+
+        private void Reset(DateTime now)
+        {
+            pending.Clear();
+            open?.Close();
+            lastCheck = now;
+            clock.Reset(now);
+            changed();
+        }
+
+        public void Dispose()
+        {
+            disposed = true;
+            timer.Stop();
+            timer.Tick -= Tick;
+            SystemEvents.PowerModeChanged -= PowerChanged;
+            SystemEvents.SessionSwitch -= SessionChanged;
+            open?.Close();
         }
     }
 }

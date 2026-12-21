@@ -1,65 +1,149 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Result = RestReminder.ReminderSession.Result;
 
 namespace RestReminder.Tests
 {
     internal static class Tests
     {
+        private static int passed;
+
         private static void Check(bool condition, string label)
         {
             if (!condition) throw new Exception(label);
+            ++passed;
             Console.WriteLine("PASS  " + label);
         }
 
-        private static TimeSpan At(int seconds) => TimeSpan.FromSeconds(seconds);
+        private static void Reject(Action action, string label)
+        {
+            try { action(); }
+            catch (InvalidDataException) { Check(true, label); return; }
+            throw new Exception(label);
+        }
+
+        private static void Storage(string path)
+        {
+            var items = ReminderStore.Load(path);
+            Check(items.Count == 2 && items.All(x => x.Enabled) && items[0].Id != items[1].Id,
+                "First run provides two independent enabled reminders");
+            Check(items[0].Title == "该休息了" && items[0].IsDaily && items[0].Minutes == 1380 &&
+                items[0].ScheduleText == "每天 23:00", "Default daily rest reminder");
+            Check(items[1].Title == "起来活动" && !items[1].IsDaily && items[1].RotateActivity &&
+                items[1].Minutes == 60 && items[1].ScheduleText == "每 60 分钟", "Default rotating activity reminder");
+
+            var custom = new ReminderItem { Title = "水 & 茶 <两杯>", Minutes = 45, Enabled = false };
+            items.Add(custom);
+            ReminderStore.Save(items, path);
+            var loaded = ReminderStore.Load(path);
+            Check(loaded.Count == 3 && loaded[2].Title == custom.Title && loaded[2].Id == custom.Id &&
+                loaded[2].Minutes == 45 && !loaded[2].Enabled && loaded[1].RotateActivity,
+                "Chinese text, XML characters, IDs and switches survive a round trip");
+
+            loaded[0].Minutes = 7 * 60 + 5;
+            ReminderStore.Save(loaded, path);
+            Check(ReminderStore.Load(path)[0].ScheduleText == "每天 07:05", "Replace existing schedule with padded time");
+            loaded[0].Minutes = 1440;
+            Reject(() => ReminderStore.Save(loaded, path), "Reject 24:00");
+            loaded[0].Minutes = 0;
+            loaded[1].Minutes = 0;
+            Reject(() => ReminderStore.Save(loaded, path), "Reject zero interval");
+            loaded[1].Minutes = 60;
+            loaded.Add(loaded[1]);
+            Reject(() => ReminderStore.Save(loaded, path), "Reject duplicate IDs");
+            Check(ReminderStore.Load(path)[0].Minutes == 425, "Failed saves leave previous data intact");
+
+            ReminderStore.Save(new List<ReminderItem>(), path);
+            Check(ReminderStore.Load(path).Count == 0, "Deleting all items does not recreate defaults");
+            File.WriteAllText(path, "<broken>");
+            Reject(() => ReminderStore.Load(path), "Detect malformed XML");
+        }
 
         private static void Timing()
         {
-            var today = new DateTime(2026, 5, 8);
-            Check(!ReminderSession.IsOnTime(today.AddHours(23).AddSeconds(-1)) &&
-                ReminderSession.IsOnTime(today.AddHours(23)) &&
-                ReminderSession.IsOnTime(today.AddHours(23).AddSeconds(299)) &&
-                !ReminderSession.IsOnTime(today.AddHours(23).AddMinutes(5)) &&
-                !ReminderSession.IsOnTime(today.AddDays(1).AddHours(8)), "Only launches in the 23:00 window");
+            var now = new DateTime(2026, 5, 8, 22, 0, 0);
+            var due = now.AddHours(1);
+            var daily = new ReminderItem { Title = "休息", IsDaily = true, Minutes = 23 * 60 };
+            var interval = new ReminderItem { Title = "散步", Minutes = 60 };
+            var items = new List<ReminderItem> { daily, interval };
+            var clock = new ReminderClock();
+            clock.Sync(items, now);
+            Check(clock.NextDue(daily) == due && clock.NextDue(interval) == due &&
+                clock.Tick(due.AddSeconds(-1)).Count == 0, "No early reminders");
+            var ready = clock.Tick(due);
+            Check(ready.Count == 2 && ready.Contains(daily) && ready.Contains(interval) &&
+                clock.Tick(due).Count == 0, "Simultaneous reminders fire once each");
+            Check(clock.NextDue(daily) == due.AddDays(1) && clock.NextDue(interval) == due.AddHours(1),
+                "Daily and interval reminders advance independently");
 
-            var run = new ReminderSession();
-            for (int i = 0; i < 60; i++)
-                if (run.Tick(At(i)) != Result.Waiting) throw new Exception("Early timeout");
-            Check(run.Tick(At(60)) == Result.Hibernate && run.Tick(At(61)) == Result.Waiting,
-                "Exactly one hibernate request after one minute");
+            clock.Snooze(daily, due);
+            interval.Title = "走动一下";
+            clock.Sync(items, due.AddMinutes(1));
+            Check(clock.NextDue(daily) == due.AddMinutes(5) && clock.NextDue(interval) == due.AddHours(1) &&
+                clock.Tick(due.AddMinutes(5).AddSeconds(-1)).Count == 0, "Snooze is isolated and survives list changes");
+            Check(clock.Tick(due.AddMinutes(5)).Single() == daily && clock.NextDue(daily) == due.AddDays(1),
+                "Snoozed daily reminder returns to the original hour");
 
-            run = new ReminderSession();
-            run.Tick(At(5));
-            run.Snooze(At(5));
-            for (int i = 6; i < 605; ++i)
-                if (run.Tick(At(i)) != Result.Waiting) throw new Exception("Early snooze");
-            Check(run.Tick(At(605)) == Result.Show && run.SecondsLeft == 60, "Snooze for 10 minutes, restart full countdown");
-            for (int i = 606; i < 665; i++) run.Tick(At(i));
-            Check(run.Tick(At(665)) == Result.Hibernate, "Timeout after snoozing");
+            var wake = due.AddHours(10);
+            clock.Reset(wake);
+            Check(clock.Tick(wake).Count == 0 && clock.NextDue(interval) == wake.AddHours(1) &&
+                clock.NextDue(daily) == due.AddDays(1), "Resume skips missed intervals and preserves daily wall time");
 
-            run = new ReminderSession();
-            for (int i = 0; i <= 55; ++i) run.Tick(At(i));
-            Check(run.Tick(At(6000)) == Result.Skip && run.Tick(At(6001)) == Result.Waiting, "Late resume cancels the session");
-            run = new ReminderSession();
-            run.Snooze(At(0));
-            Check(run.Tick(At(3600)) == Result.Skip, "Late resume cancels snooze");
+            var midnight = new ReminderItem { Title = "新的一天", IsDaily = true, Minutes = 0 };
+            clock.Sync(new List<ReminderItem> { midnight }, due);
+            Check(midnight.ScheduleText == "每天 00:00" && clock.Tick(due.Date.AddDays(1)).Single() == midnight &&
+                clock.NextDue(midnight) == due.Date.AddDays(2), "Midnight crosses the date boundary");
         }
 
-        private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-
-        private static void Render(MainWindow window, string name)
+        private static void Changes()
         {
+            var start = new DateTime(2026, 5, 8, 10, 0, 0);
+            var clock = new ReminderClock();
+            var water = new ReminderItem { Title = "喝水", Minutes = 20 };
+            var walk = new ReminderItem { Title = "散步", Minutes = 30 };
+            var list = new List<ReminderItem> { water, walk };
+            clock.Sync(list, start);
+            walk.Minutes = 15;
+            clock.Sync(list, start.AddMinutes(2));
+            Check(clock.NextDue(water) == start.AddMinutes(20) && clock.NextDue(walk) == start.AddMinutes(17),
+                "Editing one interval only resets that timer");
+
+            list.Remove(walk);
+            water.Enabled = false;
+            clock.Sync(list, start.AddMinutes(3));
+            clock.Snooze(walk, start.AddMinutes(4));
+            Check(clock.NextDue(walk) == null && clock.NextDue(water) == null &&
+                clock.Tick(start.AddHours(1)).Count == 0, "Deleted and disabled reminders cannot be triggered or snoozed");
+            water.Enabled = true;
+            clock.Sync(list, start.AddHours(1));
+            Check(clock.NextDue(water) == start.AddMinutes(80), "Re-enabling starts a fresh interval");
+            Check(clock.Tick(start.AddHours(3)).Single() == water && clock.Tick(start.AddHours(3)).Count == 0,
+                "Late timer tick never replays an interval backlog");
+        }
+
+        private static void Click(ButtonBase button) =>
+            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        // Render the actual XAML tree without showing a window or pumping a live timer.
+        private static void Render(Window window, string name)
+        {
+            if (window.IsVisible) throw new Exception("Expected an offscreen window");
             var root = (FrameworkElement)window.Content;
-            var size = new Size(window.Width, window.Height);
-            root.Measure(size);
-            root.Arrange(new Rect(size));
+            var width = double.IsNaN(window.Width) ? double.PositiveInfinity : window.Width;
+            var height = double.IsNaN(window.Height) ? double.PositiveInfinity : window.Height;
+            root.Measure(new Size(width, height));
+            if (double.IsInfinity(width)) width = root.DesiredSize.Width;
+            if (double.IsInfinity(height)) height = root.DesiredSize.Height;
+            root.Arrange(new Rect(0, 0, width, height));
             root.UpdateLayout();
-            var image = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+            var image = new RenderTargetBitmap((int)Math.Ceiling(width), (int)Math.Ceiling(height),
+                96, 96, PixelFormats.Pbgra32);
             image.Render(root);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(image));
@@ -67,85 +151,149 @@ namespace RestReminder.Tests
             png.Save(stream);
         }
 
-        // Exercise the real XAML buttons off screen. Never enable a task or invoke a power action.
-        private static void Preview()
+        private static void Editor(string path)
         {
-            var window = new MainWindow();
-            bool? initial = window.EnabledSwitch.IsChecked;
-            Render(window, "Settings");
-            Click(window.PreviewButton);
-            window.Advance(At(12));
-            Check(window.PreviewBadge.Visibility == Visibility.Visible && window.Remaining.Text == "00:48", "Preview countdown");
-            Render(window, "Preview");
-            Click(window.SnoozeButton);
-            Check(window.Settings.Visibility == Visibility.Visible, "Preview snooze returns safely");
-            Click(window.PreviewButton);
-            Click(window.NowButton);
-            Check(window.Settings.Visibility == Visibility.Visible, "Preview immediate action returns safely");
-            Click(window.PreviewButton);
-            Click(window.SkipButton);
-            Check(window.Settings.Visibility == Visibility.Visible, "Skip cancels preview");
-            Click(window.PreviewButton);
-            for (int i = 1; i <= 60; ++i) window.Advance(At(i));
-            Check(window.Settings.Visibility == Visibility.Visible && initial == window.EnabledSwitch.IsChecked,
-                "Preview timeout leaves the schedule unchanged");
-            window.Close();
+            var window = new MainWindow(path);
+            try
+            {
+                Render(window, "Settings");
+                Click(window.AddButton);
+                Render(window, "Editor");
+                window.TitleInput.Text = "喝水";
+                Click(window.SaveButton);
+                var saved = ReminderStore.Load(path);
+                Check(saved.Count == 3 && saved.Any(x => x.Title == "喝水" && x.Enabled && !x.IsDaily && x.Minutes == 60),
+                    "Editor adds an hourly reminder without replacing the defaults");
+                Render(window, "Saved");
+                Click(window.AddButton);
+                window.TitleInput.Text = "开会";
+                window.Daily.IsChecked = true;
+                window.TimeInput.Text = "25:01";
+                Click(window.SaveButton);
+                Check(ReminderStore.Load(path).Count == 3 && window.Editor.Visibility == Visibility.Visible,
+                    "Invalid daily time stays in editor and does not change saved data");
+                window.TimeInput.Text = "8:25";
+                Click(window.SaveButton);
+                Check(ReminderStore.Load(path).Last().ScheduleText == "每天 08:25",
+                    "Save custom daily time through the editor");
+                Render(window, "FourItems");
+                Check(window.ListScroll.ScrollableHeight > 0, "Additional reminders can be scrolled into view");
+                Check(MainWindow.TryMinutes("23：46", true, out int min) && min == 1426 &&
+                      MainWindow.TryMinutes("0:00", true, out min) && min == 0 &&
+                      !MainWindow.TryMinutes("23:60", true, out _) &&
+                      !MainWindow.TryMinutes("24:00", true, out _), "Chinese time input and boundaries");
+                Check(MainWindow.TryMinutes("1", false, out min) && min == 1 &&
+                      MainWindow.TryMinutes("1440", false, out min) && min == 1440 &&
+                      !MainWindow.TryMinutes("0", false, out _) &&
+                      !MainWindow.TryMinutes("1441", false, out _), "Custom intervals from 1 to 1440 minutes");
+            }
+            finally { window.Close(); }
         }
 
-        private static void ScheduledWindow()
+        private static void Notifications()
         {
-            int calls = 0;
-            MainWindow Start()
+            var bubble = new DesktopBubble(() => { }, () => { }, () => "测试");
+            try
             {
-                var window = new MainWindow(() => ++calls);
-                window.StartCountdown();
-                return window;
+                Render(bubble, "Bubble");
+                Check(!bubble.ShowActivated && !bubble.ShowInTaskbar, "Floating icon does not take focus or occupy the taskbar");
+                var preview = new ActivityToast("起来走一走", "去接杯水，顺便在屋里走一圈。", true, bubble);
+                Render(preview, "Preview");
+                Check(preview.IsPreview && preview.Heading.Text == "起来走一走" && !preview.ShowActivated,
+                    "Preview shows the requested activity without taking focus");
+                Click(preview.SnoozeButton);
+                Check(!preview.Snoozed, "Preview cannot request a real snooze");
+
+                var toast = new ActivityToast("该休息了", "", false, bubble);
+                Render(toast, "Reminder");
+                Click(toast.SnoozeButton);
+                Check(!toast.IsPreview && toast.Snoozed, "Reminder snooze button requests a delay");
+                var dismissed = new ActivityToast("喝水", "", false);
+                Click(dismissed.CloseButton);
+                Check(!dismissed.Snoozed, "Closing a reminder does not request a delay");
             }
+            finally { bubble.Close(); }
+        }
 
-            var timed = Start();
-            Render(timed, "Reminder");
-            for (int i = 0; i < 60; ++i) timed.Advance(At(i));
-            Check(calls == 0 && timed.Remaining.Text == "00:01", "No power action before timeout");
-            timed.Advance(At(60));
-            timed.Advance(At(61));
-            Check(calls == 1, "Scheduled window invokes fake power action once on timeout");
-
-            var immediate = Start();
-            Click(immediate.NowButton);
-            immediate.Advance(At(1));
-            Check(calls == 2, "Immediate action invokes fake power action once");
-
-            var skipped = Start();
-            Click(skipped.SkipButton);
-            var closed = Start();
-            Click(closed.DismissButton);
-            var resumed = Start();
-            resumed.Advance(At(120));
-            for (int i = 1; i <= 61; ++i)
+        // Optional native-window test, without any desktop input injection or changes to the real list.
+        private static void WindowLifecycle(string path)
+        {
+            var window = new MainWindow(path)
             {
-                skipped.Advance(At(i));
-                closed.Advance(At(i));
-                resumed.Advance(At(120 + i));
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = SystemParameters.VirtualScreenLeft - 1200,
+                Top = SystemParameters.VirtualScreenTop,
+                Opacity = 0
+            };
+            try
+            {
+                window.MinimizeToBubble();
+                var bubble = Application.Current.Windows.OfType<DesktopBubble>().Single();
+                Check(bubble.IsVisible && !window.IsVisible && bubble.Pet.Source != null,
+                    "Background startup displays the pet and hides settings");
+                bubble.Opacity = 0;
+                var restore = (MenuItem)bubble.Orb.ContextMenu.Items[0];
+                restore.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Check(window.IsVisible && !bubble.IsVisible, "Pet menu opens the settings window");
+                window.UpdateLayout();
+                var preview = FindVisual<Button>(window.Rows, b => b.Content as string == "预览");
+                Click(preview ?? throw new Exception("No preview button"));
+                var popup = Application.Current.Windows.OfType<ActivityToast>().Single();
+                Check(popup.IsVisible && popup.IsPreview && popup.Heading.Text == "该休息了",
+                    "List preview opens only a reminder card");
+                Click(popup.CloseButton);
+                window.MinimizeToBubble();
+                Check(bubble.IsVisible && !window.IsVisible &&
+                    Application.Current.Windows.OfType<DesktopBubble>().Count() == 1, "Minimize reuses the same pet");
             }
-            Check(calls == 2, "Skip, close and resume cancel automatic hibernation");
+            finally { window.Close(); }
+            Check(!Application.Current.Windows.OfType<DesktopBubble>().Any(), "Exit closes the desktop pet");
+        }
+
+        private static T? FindVisual<T>(DependencyObject parent, Func<T, bool> match) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); ++i)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T typed && match(typed)) return typed;
+                var found = FindVisual(child, match);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         [STAThread]
-        private static int Main()
+        private static int Main(string[] args)
         {
+            var temp = Path.Combine(Path.GetTempPath(), "RestReminder.Tests-" + Guid.NewGuid().ToString("N"));
+            string storePath = temp + ".xml", editorPath = temp + "-editor.xml";
             try
             {
+                Storage(storePath);
                 Timing();
+                Changes();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                Preview();
-                ScheduledWindow();
-                app.Shutdown();
+                try
+                {
+                    Editor(editorPath);
+                    Notifications();
+                    if (args.Contains("--windows")) WindowLifecycle(editorPath);
+                }
+                finally { app.Shutdown(); }
+                Console.WriteLine($"{passed} checks passed.");
                 return 0;
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
                 return 1;
+            }
+            finally
+            {
+                File.Delete(storePath);
+                File.Delete(editorPath);
             }
         }
     }

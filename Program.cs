@@ -1,6 +1,4 @@
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows;
@@ -16,25 +14,18 @@ namespace RestReminder
         {
             try
             {
-                if (args.Length == 0)
-                    return new Application().Run(new MainWindow());
-
+                if (args.Length == 0) return RunDesktop(false);
                 if (args.Length != 1) return 2;
                 switch (args[0])
                 {
+                    case "--background":
+                        return RunDesktop(true);
                     case "--enable":
                         Schedule.Enable();
                         return Schedule.IsEnabled() ? 0 : 1;
                     case "--disable":
                         Schedule.Disable();
                         return Schedule.IsEnabled() ? 1 : 0;
-                    case "--scheduled":
-                        if (!ReminderSession.IsOnTime(DateTime.Now)) return 0;
-                        using (var guard = new Mutex(true, @"Local\RestReminder.2300", out bool first))
-                        {
-                            if (!first || !Schedule.IsEnabled()) return 0;
-                            return new Application().Run(new MainWindow(Hibernate));
-                        }
                     default:
                         return 2;
                 }
@@ -44,24 +35,36 @@ namespace RestReminder
                 if (args.Length == 1 && (args[0] == "--enable" || args[0] == "--disable"))
                     Console.Error.WriteLine(ex.Message);
                 else
-                    MessageBox.Show(ex.Message, "晚安提醒", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(ex.Message, "桌面提醒", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return 1;
             }
         }
 
-        private static void Hibernate()
+        private static int RunDesktop(bool minimized)
         {
-            // The task may have been turned off in a separate settings window.
-            if (!Schedule.IsEnabled()) return;
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/h")
+            // Opening the shortcut twice restores the same window and the same timers.
+            using var restore = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\RestReminder.Restore");
+            using var guard = new Mutex(true, @"Local\RestReminder.Desktop", out bool first);
+            if (!first)
             {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            using var process = Process.Start(start);
-            process.WaitForExit();
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException($"Windows 休眠失败（错误码 {process.ExitCode}）。请检查系统电源设置。");
+                if (!minimized) restore.Set();
+                return 0;
+            }
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var window = new MainWindow();
+            app.MainWindow = window;
+            var listener = ThreadPool.RegisterWaitForSingleObject(restore, (_, __) =>
+                window.Dispatcher.BeginInvoke(new Action(window.RestoreSettings)), null, Timeout.Infinite, false);
+            try
+            {
+                if (minimized) window.MinimizeToBubble();
+                else window.Show();
+                return app.Run();
+            }
+            finally
+            {
+                listener.Unregister(null);
+            }
         }
     }
 }
