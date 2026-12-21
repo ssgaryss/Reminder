@@ -23,7 +23,6 @@ namespace RestReminder
             this.configPath = configPath;
             items = ReminderStore.Load(configPath);
             InitializeComponent();
-            Pet.Source = PetImage.Current;
             session = new ReminderSession(UpdateNext, () => bubble);
             try { Startup.IsChecked = Schedule.IsEnabled(); }
             catch (InvalidOperationException ex)
@@ -72,7 +71,7 @@ namespace RestReminder
         private void ChangePicture(object sender, RoutedEventArgs e)
         {
             var menu = new ContextMenu { PlacementTarget = (Button)sender };
-            var select = new MenuItem { Header = "选择 PNG 图片…" };
+            var select = new MenuItem { Header = "选择 GIF 动图或 PNG 图片…" };
             var reset = new MenuItem { Header = "恢复默认宠物" };
             select.Click += (_, _) => SetPicture(() => PetImage.Choose(this));
             reset.Click += (_, _) =>
@@ -91,7 +90,7 @@ namespace RestReminder
             try
             {
                 update();
-                Pet.Source = PetImage.Current;
+                Pet.Refresh();
             }
             catch (Exception ex) { Warn(ex); }
         }

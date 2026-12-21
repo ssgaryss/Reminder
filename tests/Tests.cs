@@ -127,6 +127,84 @@ namespace RestReminder.Tests
                 "Late timer tick never replays an interval backlog");
         }
 
+        private static void GifComposition()
+        {
+            // A three-pixel canvas, transparent index zero, and red, green and blue palette entries.
+            var bytes = new List<byte>(System.Text.Encoding.ASCII.GetBytes("GIF89a"));
+            bytes.AddRange(new byte[] { 3,0, 1,0, 0x81,0,0, 0,0,0, 255,0,0, 0,255,0, 0,0,255 });
+            void Frame(byte x, byte index, byte disposal)
+            {
+                bytes.AddRange(new byte[] {
+                    0x21,0xf9,4,(byte)(disposal << 2 | 1),10,0,0,0,
+                    0x2c,x,0,0,0,1,0,1,0,0,
+                    2,2,(byte)(0x44 | index << 3),1,0 // clear, one pixel, end
+                });
+            }
+            Frame(0, 1, 1);
+            Frame(1, 2, 3);
+            Frame(2, 3, 2);
+            Frame(0, 0, 1);
+            bytes.Add(0x3b);
+            int[] Pixels(int index)
+            {
+                var result = new int[3];
+                AnimatedPet.RenderFrame(bytes.ToArray(), index).CopyPixels(result, 12, 0);
+                return result;
+            }
+            int red = unchecked((int)0xffff0000), green = unchecked((int)0xff00ff00), blue = unchecked((int)0xff0000ff);
+            Check(Pixels(1).SequenceEqual(new[] { red, green, 0 }), "GIF offset frames preserve earlier pixels");
+            Check(Pixels(2).SequenceEqual(new[] { red, 0, blue }), "GIF restore-previous removes the temporary overlay");
+            Check(Pixels(3).SequenceEqual(new[] { red, 0, 0 }), "GIF clear-to-background and transparent pixels");
+        }
+
+        private static void PetImages()
+        {
+            GifComposition();
+            // Make two solid 2 x 2 squares entirely in memory, using the same two-color palette.
+            var palette = new BitmapPalette(new[] { Colors.CornflowerBlue, Colors.Coral });
+            byte[] Encode(BitmapEncoder encoder, params byte[] colors)
+            {
+                using var stream = new MemoryStream();
+                foreach (byte color in colors)
+                {
+                    var square = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Indexed8, palette,
+                        new byte[] { color, color, color, color }, 2);
+                    encoder.Frames.Add(BitmapFrame.Create(square));
+                }
+                encoder.Save(stream);
+                return stream.ToArray();
+            }
+
+            var png = PetImage.Decode(Encode(new PngBitmapEncoder(), 0));
+            Check(png.Frame.Width > 0 && png.Animation == null, "PNG decodes as a still image");
+            var data = Encode(new GifBitmapEncoder(), 0, 1);
+            var gif = PetImage.Decode(data);
+            Check(gif.Frame.Width > 0 && gif.Animation != null, "Animated GIF retains playback data");
+
+            byte[] Pixels(int index)
+            {
+                var frame = AnimatedPet.RenderFrame(gif.Animation!, index);
+                var bgra = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+                var pixels = new byte[bgra.PixelWidth * bgra.PixelHeight * 4];
+                bgra.CopyPixels(pixels, bgra.PixelWidth * 4, 0);
+                return pixels;
+            }
+            var first = Pixels(0);
+            var second = Pixels(1);
+            Check(first.Length == second.Length && !first.SequenceEqual(second),
+                "Rendered GIF frames contain different pixels");
+
+            try { PetImage.Decode(data.Take(6).ToArray()); }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is FormatException ||
+                ex is NotSupportedException || ex is ArgumentException || ex is InvalidOperationException ||
+                ex is System.Runtime.InteropServices.COMException)
+            {
+                Check(true, "Reject a truncated GIF header");
+                return;
+            }
+            throw new Exception("Accepted an incomplete GIF");
+        }
+
         private static void Click(ButtonBase button) =>
             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
@@ -277,6 +355,7 @@ namespace RestReminder.Tests
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 try
                 {
+                    PetImages();
                     Editor(editorPath);
                     Notifications();
                     if (args.Contains("--windows")) WindowLifecycle(editorPath);

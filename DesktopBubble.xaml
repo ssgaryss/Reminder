@@ -51,7 +51,7 @@
                 <MenuItem Header="退出" Click="ExitReminder"/>
             </ContextMenu>
         </Border.ContextMenu>
-        <Image x:Name="Pet" Source="{x:Static local:PetImage.Current}"
+        <local:AnimatedPet x:Name="Pet"
                Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
     </Border>
 </Window>

@@ -142,7 +142,7 @@
                 <TextBlock x:Name="NextTime" Margin="23,68,0,0" VerticalAlignment="Top" FontFamily="Segoe UI Semilight" FontSize="55"/>
                 <Button Height="116" Width="118" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="197,105,0,0"
                         ToolTip="更换桌面宠物图片" AutomationProperties.Name="更换宠物图片" Click="ChangePicture">
-                    <Image x:Name="Pet" Width="112" Height="112" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <local:AnimatedPet x:Name="Pet" Width="112" Height="112" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Button>
             </Grid>
             <Grid x:Name="Home" Grid.Row="1" Margin="24,0,24,18">

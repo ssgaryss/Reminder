@@ -27,7 +27,6 @@ namespace RestReminder
             IsVisibleChanged += (_, _) =>
             {
                 if (!IsVisible) return;
-                Pet.Source = PetImage.Current;
                 KeepOnScreen();
             };
         }

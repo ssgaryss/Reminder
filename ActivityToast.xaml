@@ -68,7 +68,7 @@
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
             </Button>
             <StackPanel Grid.Row="1" Margin="0,0,0,18">
-                <Image x:Name="Avatar" Source="{x:Static local:PetImage.Current}"
+                <local:AnimatedPet x:Name="Avatar"
                        Width="82" Height="82" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock x:Name="Heading" FontSize="19" FontWeight="Bold" TextWrapping="Wrap"
                            TextAlignment="Center" Margin="0,8,0,0"/>
