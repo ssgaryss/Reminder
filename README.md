@@ -4,7 +4,7 @@
 
 ## 免编译下载
 
-[下载 Windows 便携版 v1.0.0](https://github.com/ssgaryss/Reminder/releases/download/v1.0.0/Reminder-1.0.0-Windows.zip) · [所有版本](https://github.com/ssgaryss/Reminder/releases)
+[下载 Windows 便携版 v1.1.0](https://github.com/ssgaryss/Reminder/releases/download/v1.1.0/Reminder-1.1.0-Windows.zip) · [所有版本](https://github.com/ssgaryss/Reminder/releases)
 
 在带 .NET Framework 4.8 的 Windows 10 / 11 上，右键 ZIP 选择 **全部提取**，然后双击 **RestReminder.exe**。请保留同目录下的配置文件。需要登录后自动提醒时，请先把解压出的文件放到固定位置，再勾选 **登录时启动**。
 
@@ -24,9 +24,20 @@
 - 点击窗口右上角的最小化或关闭按钮回到桌面宠物。拖动宠物可移动位置，悬停查看下一条提醒，双击打开设置，右键可退出程序。退出后不再提醒，直到下次打开程序。
 - 锁屏和系统睡眠期间暂停提醒，恢复后不补发。重新打开程序、解锁或从睡眠恢复后，间隔提醒会重新计时，每日提醒仍沿用设置的时刻。
 
-## 更换桌面宠物
+## 宠物与动作
 
-点击 **更换宠物 → 选择 GIF 动图或 PNG 图片**。多帧 GIF 会循环播放，PNG 显示为静态图片。建议使用透明背景、主体居中的方形 GIF，宽高各不超过 1024 像素，文件不超过 16 MB。隐藏的窗口会停止播放。
+双击桌面宠物打开设置，点 **宠物与动作 → 互动橘猫**。从旧版升级时会保留已选的自定义图片。切换回橘猫不会删除自定义素材。
+
+![桌面橘猫的四种动作](docs/PetActions.gif)
+
+| 动作 | 触发方式 |
+| --- | --- |
+| 待机 | 橘猫会呼吸、眨眼、动耳朵和摇尾巴 |
+| 跳跃 | 单击桌面宠物。双击打开设置，拖动可移位 |
+| 挥手 | 提醒出现时挥手 3 秒，并在旁边显示提醒内容 |
+| 睡觉 | 连续 5 分钟没有键鼠输入时趴下睡觉，恢复操作后醒来。电脑电源状态不变 |
+
+可以右键宠物预览动作。**宠物与动作 → 自定义** 支持分别为每种动作导入本地 GIF 或 PNG。未配置的动作沿用待机图片。多帧 GIF 会循环播放，PNG 静态显示。建议选择主体居中、透明背景的方形 GIF，宽高各不超过 1024 像素，文件不超过 16 MB。隐藏窗口时会停止播放。
 
 ## 从源码安装和更新
 
@@ -44,7 +55,7 @@ dotnet build .\RestReminder.csproj -c Release --source .
 ## 本机数据和图片
 
 - 提醒列表保存在 `%LOCALAPPDATA%\RestReminder\reminders.xml`，首次修改时创建。程序不需要联网。
-- 内置图片是静态橘猫。自选图片只在本机保存副本，文件名为同一目录下的 `Pet.png` 或 `Pet.gif`。恢复默认宠物只移除该副本。
+- 默认橘猫由 WPF 实时绘制。自定义图片保存在同一目录的 `Pet.png`、`Pet.gif` 或以动作命名的图片文件中。清除一个动作只会移除该动作的本地副本。`PetMode.txt` 记录选中的模式。
 - 要卸载，请先取消登录启动、退出程序，再移除开始菜单快捷方式和安装目录。删除目录前可备份上述数据文件。
 
 ## 测试
@@ -55,7 +66,7 @@ dotnet build .\tests\RestReminder.Tests.csproj -c Release --source .
 .\tests\bin\Release\net48\RestReminder.Tests.exe --windows
 ```
 
-默认测试在临时文件中读写提醒并离屏渲染界面。加上 `--windows` 会短暂创建真实 WPF 窗口，检查桌面宠物、菜单恢复、预览和最小化。两种模式都不会改写个人提醒或创建计划任务。
+默认测试在临时文件中读写提醒并离屏渲染界面。加上 `--windows` 会短暂创建真实 WPF 窗口，检查桌面宠物、菜单恢复、预览和最小化。加上 `--preview` 可在测试程序同目录导出 `PetActions.gif`。测试不会改写个人提醒、图片或创建计划任务。
 
 <details>
 <summary>默认插图的制作方式</summary>

@@ -7,6 +7,7 @@ namespace RestReminder
     public partial class ActivityToast : Window
     {
         private readonly DispatcherTimer timeout = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        private readonly DispatcherTimer wave = new DispatcherTimer { Interval = PetBehavior.WaveDuration };
         internal bool IsPreview { get; }
         internal bool Snoozed { get; private set; }
 
@@ -17,6 +18,7 @@ namespace RestReminder
             PreviewBadge.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
             Heading.Text = title;
             Hint.Text = hint;
+            Avatar.Play(PetAction.Wave);
             if (bubble?.IsVisible == true) Avatar.Visibility = Visibility.Collapsed;
             if (string.IsNullOrWhiteSpace(hint)) Hint.Visibility = Visibility.Collapsed;
             Card.Measure(new Size(Width, double.PositiveInfinity));
@@ -30,9 +32,30 @@ namespace RestReminder
                 SourceInitialized += (_, _) => bubble.PlaceToast(this);
                 Loaded += (_, _) => bubble.PlaceToast(this);
             }
+            wave.Tick += (_, _) =>
+            {
+                wave.Stop();
+                Avatar.Play(PetAction.Idle);
+            };
+            IsVisibleChanged += (_, _) =>
+            {
+                if (!IsVisible)
+                {
+                    wave.Stop();
+                    timeout.Stop();
+                    return;
+                }
+                bubble?.Wave();
+                Avatar.Play(PetAction.Wave, restart: true);
+                wave.Start();
+            };
             timeout.Tick += (_, _) => Close();
             ContentRendered += (_, _) => timeout.Start();
-            Closed += (_, _) => timeout.Stop();
+            Closed += (_, _) =>
+            {
+                wave.Stop();
+                timeout.Stop();
+            };
         }
 
         private void Snooze(object sender, RoutedEventArgs e)

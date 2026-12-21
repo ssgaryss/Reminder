@@ -70,29 +70,8 @@ namespace RestReminder
 
         private void ChangePicture(object sender, RoutedEventArgs e)
         {
-            var menu = new ContextMenu { PlacementTarget = (Button)sender };
-            var select = new MenuItem { Header = "选择 GIF 动图或 PNG 图片…" };
-            var reset = new MenuItem { Header = "恢复默认宠物" };
-            select.Click += (_, _) => SetPicture(() => PetImage.Choose(this));
-            reset.Click += (_, _) =>
-            {
-                if (MessageBox.Show(this, "恢复默认宠物会移除本应用保存的自定义图片副本。继续吗？", Title,
-                    MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
-                    SetPicture(PetImage.Reset);
-            };
-            menu.Items.Add(select);
-            menu.Items.Add(reset);
-            menu.IsOpen = true;
-        }
-
-        private void SetPicture(Action update)
-        {
-            try
-            {
-                update();
-                Pet.Refresh();
-            }
-            catch (Exception ex) { Warn(ex); }
+            new PetSettings { Owner = this }.ShowDialog();
+            Pet.Refresh();
         }
 
         private void ToggleStartup(object sender, RoutedEventArgs e)

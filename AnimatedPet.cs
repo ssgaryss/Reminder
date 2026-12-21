@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,21 +14,59 @@ namespace RestReminder
     {
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private Playback? playback;
+        private readonly Stopwatch elapsed = new Stopwatch();
+        private readonly DrawingGroup drawing = new DrawingGroup();
+        private readonly DrawingImage cat;
+        private ImageSource? still;
+        internal PetAction Action { get; private set; }
 
         public AnimatedPet()
         {
-            timer.Tick += (_, _) => NextFrame();
+            cat = new DrawingImage(drawing);
+            timer.Tick += (_, _) =>
+            {
+                if (playback != null) NextFrame();
+                else if (Source == cat) PaintCat();
+            };
             Loaded += (_, _) => Refresh();
             IsVisibleChanged += (_, _) => Refresh();
             Unloaded += (_, _) => Stop();
             Refresh();
         }
 
+        internal void Play(PetAction action, bool restart = false)
+        {
+            if (Action == action && !restart) return;
+            Action = action;
+            Refresh();
+        }
+
+        private void PaintCat()
+        {
+            using var dc = drawing.Open();
+            CatArt.Draw(dc, Action, elapsed.Elapsed.TotalSeconds);
+        }
+
         internal void Refresh()
         {
-            byte[]? data = PetImage.GifData;
-            if (IsLoaded && IsVisible && playback != null && ReferenceEquals(playback.Data, data)) return;
             Stop();
+            if (PetImage.UseCat)
+            {
+                Source = cat;
+                elapsed.Restart();
+                PaintCat();
+                if (IsLoaded && IsVisible)
+                {
+                    timer.Interval = TimeSpan.FromMilliseconds(Action switch
+                    {
+                        PetAction.Sleep => 80, PetAction.Idle => 52, _ => 32
+                    });
+                    timer.Start();
+                }
+                return;
+            }
+            (still, byte[]? data) = PetImage.For(Action);
+            Source = still;
             if (!IsLoaded || !IsVisible || data == null) return;
             try
             {
@@ -59,9 +98,10 @@ namespace RestReminder
         private void Stop()
         {
             timer.Stop();
+            elapsed.Reset();
             playback?.Dispose();
             playback = null;
-            Source = PetImage.Current;
+            if (still != null) Source = still;
         }
 
         // Off-screen tests use the same composition path as the running control.

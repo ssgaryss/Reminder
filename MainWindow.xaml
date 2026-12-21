@@ -141,7 +141,7 @@
                            Foreground="#E6ECFF" Width="215" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="NextTime" Margin="23,68,0,0" VerticalAlignment="Top" FontFamily="Segoe UI Semilight" FontSize="55"/>
                 <Button Height="116" Width="118" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="197,105,0,0"
-                        ToolTip="更换桌面宠物图片" AutomationProperties.Name="更换宠物图片" Click="ChangePicture">
+                        ToolTip="预览动作或更换桌面宠物" AutomationProperties.Name="宠物与动作" Click="ChangePicture">
                     <local:AnimatedPet x:Name="Pet" Width="112" Height="112" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Button>
             </Grid>
@@ -231,7 +231,7 @@
                 <Grid Grid.Row="2">
                     <CheckBox x:Name="Startup" Click="ToggleStartup" Foreground="#C1CAE7" Cursor="Hand" FontSize="13"
                               Content=" 登录时启动" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                    <Button Content="更换宠物" Click="ChangePicture" Width="78" FontSize="13" Foreground="#BCCBFF" HorizontalAlignment="Right"/>
+                    <Button Content="宠物与动作" Click="ChangePicture" Width="88" FontSize="13" Foreground="#BCCBFF" HorizontalAlignment="Right"/>
                 </Grid>
                 <Button Grid.Row="3" Margin="0,8,0,0" Height="43" Background="#303B62" Content="最小化为桌面宠物" Click="Minimize"/>
             </Grid>

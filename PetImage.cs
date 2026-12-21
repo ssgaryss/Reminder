@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -10,34 +12,22 @@ namespace RestReminder
 {
     public static class PetImage
     {
-        private static readonly string Folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RestReminder");
-        private static readonly string SavedImage = Path.Combine(Folder, "Pet.png");
-        private static readonly string SavedGif = Path.Combine(Folder, "Pet.gif");
         private const int MaxBytes = 16 * 1024 * 1024;
-        private static readonly ImageSource BuiltIn = BitmapFrame.Create(
-            new Uri("pack://application:,,,/RestReminder;component/Pet.png"),
-            BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 
-        public static ImageSource Current { get; private set; } = BuiltIn;
-        internal static byte[]? GifData { get; private set; }
-
-        static PetImage()
+        // Decoding a candidate image or testing a separate library never reads the user's files.
+        private static Library? active;
+        internal static Library Local
         {
-            foreach (string path in new[] { SavedGif, SavedImage })
-            {
-                if (!File.Exists(path)) continue;
-                try
-                {
-                    (Current, GifData) = Decode(ReadFile(path));
-                    break;
-                }
-                catch (Exception ex) when (IsImageError(ex))
-                {
-                    // A corrupt local image must not prevent reminders from running.
-                }
-            }
+            get => active ??= new Library(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RestReminder"),
+                BitmapFrame.Create(new Uri("pack://application:,,,/RestReminder;component/Pet.png"),
+                    BitmapCreateOptions.None, BitmapCacheOption.OnLoad));
+            set => active = value;
         }
+
+        internal static bool UseCat => Local.UseCat;
+        internal static bool Has(PetAction action) => Local.Has(action);
+        internal static (ImageSource Frame, byte[]? Animation) For(PetAction action) => Local.For(action);
 
         private static byte[] ReadFile(string path)
         {
@@ -83,7 +73,7 @@ namespace RestReminder
             ex is ArgumentException || ex is NotSupportedException || ex is InvalidOperationException ||
             ex is COMException || ex is System.Security.SecurityException;
 
-        internal static void Choose(Window owner)
+        internal static void Choose(Window owner, PetAction action)
         {
             var picker = new OpenFileDialog
             {
@@ -92,27 +82,9 @@ namespace RestReminder
                 CheckFileExists = true
             };
             if (picker.ShowDialog(owner) != true) return;
-
             try
             {
-                byte[] bytes = ReadFile(picker.FileName);
-                var image = Decode(bytes);
-                string target = bytes[0] == 'G' ? SavedGif : SavedImage;
-                string old = target == SavedGif ? SavedImage : SavedGif;
-                Directory.CreateDirectory(Folder);
-                string pending = Path.Combine(Folder, Path.GetRandomFileName());
-                try
-                {
-                    File.WriteAllBytes(pending, bytes);
-                    if (File.Exists(target)) File.Replace(pending, target, null);
-                    else File.Move(pending, target);
-                    if (File.Exists(old)) File.Delete(old);
-                    (Current, GifData) = image;
-                }
-                finally
-                {
-                    File.Delete(pending);
-                }
+                Local.Import(action, ReadFile(picker.FileName));
             }
             catch (Exception ex) when (IsImageError(ex))
             {
@@ -121,18 +93,141 @@ namespace RestReminder
             }
         }
 
-        internal static void Reset()
+        internal static void SelectCat(bool useCat)
         {
-            try
-            {
-                if (File.Exists(SavedImage)) File.Delete(SavedImage);
-                if (File.Exists(SavedGif)) File.Delete(SavedGif);
-                GifData = null;
-                Current = BuiltIn;
-            }
+            try { Local.SelectCat(useCat); }
             catch (Exception ex) when (IsImageError(ex))
             {
-                throw new InvalidOperationException("无法恢复默认图片，请检查宠物图片是否被其他程序占用。", ex);
+                throw new InvalidOperationException("无法保存宠物选择，请检查文件夹权限。", ex);
+            }
+        }
+
+        internal static void Clear(PetAction action)
+        {
+            try { Local.Clear(action); }
+            catch (Exception ex) when (IsImageError(ex))
+            {
+                throw new InvalidOperationException("无法清除此动作的图片，请检查文件夹权限。", ex);
+            }
+        }
+
+        internal sealed class Library
+        {
+            private readonly string folder;
+            private readonly string modePath;
+            private readonly ImageSource fallback;
+            private readonly Dictionary<PetAction, (ImageSource Frame, byte[]? Animation)?> cache = new();
+            internal bool UseCat { get; private set; }
+
+            internal Library(string folder, ImageSource fallback)
+            {
+                this.folder = folder;
+                this.fallback = fallback;
+                modePath = Path.Combine(folder, "PetMode.txt");
+                // Older installations have no mode setting. Preserve their selected idle image.
+                UseCat = ReadMode() ?? !Has(PetAction.Idle);
+            }
+
+            private bool? ReadMode()
+            {
+                try
+                {
+                    if (!File.Exists(modePath) || new FileInfo(modePath).Length > 16) return null;
+                    return File.ReadAllText(modePath).Trim() switch
+                    {
+                        "cat" => true,
+                        "custom" => false,
+                        _ => null
+                    };
+                }
+                catch (Exception ex) when (IsImageError(ex)) { return null; }
+            }
+
+            internal void SelectCat(bool useCat)
+            {
+                Write(modePath, Encoding.ASCII.GetBytes(useCat ? "cat" : "custom"));
+                UseCat = useCat;
+            }
+
+            // Keep the original filenames for Idle. Only app-owned, fixed filenames are writable.
+            private string FileFor(PetAction action, bool gif)
+            {
+                string name = action switch
+                {
+                    PetAction.Idle => "Pet",
+                    PetAction.Jump => "Pet.Jump",
+                    PetAction.Wave => "Pet.Wave",
+                    PetAction.Sleep => "Pet.Sleep",
+                    _ => throw new ArgumentOutOfRangeException(nameof(action))
+                };
+                return Path.Combine(folder, name + (gif ? ".gif" : ".png"));
+            }
+
+            private (ImageSource Frame, byte[]? Animation)? Read(PetAction action)
+            {
+                if (cache.TryGetValue(action, out var image)) return image;
+                foreach (string path in new[] { FileFor(action, true), FileFor(action, false) })
+                {
+                    if (!File.Exists(path)) continue;
+                    try
+                    {
+                        image = Decode(ReadFile(path));
+                        break;
+                    }
+                    catch (Exception ex) when (IsImageError(ex))
+                    {
+                        // A broken image must not prevent other slots or reminders from loading.
+                    }
+                }
+                cache[action] = image;
+                return image;
+            }
+
+            internal bool Has(PetAction action) => Read(action).HasValue;
+
+            internal (ImageSource Frame, byte[]? Animation) For(PetAction action) =>
+                Read(action) ?? Read(PetAction.Idle) ?? (fallback, (byte[]?)null);
+
+            internal void Import(PetAction action, byte[] data)
+            {
+                var image = Decode(data);
+                bool gif = data[0] == 'G';
+                Write(FileFor(action, gif), data);
+                cache.Remove(action);
+                File.Delete(FileFor(action, !gif));
+                cache[action] = image;
+                SelectCat(false);
+            }
+
+            internal void Clear(PetAction action)
+            {
+                cache.Remove(action);
+                if (!Directory.Exists(folder)) return;
+                // Preserve the mode when removing the only evidence of a legacy custom selection.
+                if (action == PetAction.Idle && !UseCat && !File.Exists(modePath)) SelectCat(false);
+                File.Delete(FileFor(action, true));
+                File.Delete(FileFor(action, false));
+            }
+
+            private void Write(string path, byte[] data)
+            {
+                Directory.CreateDirectory(folder);
+                string pending = Path.Combine(folder, Path.GetRandomFileName());
+                var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                try
+                {
+                    using (stream)
+                    {
+                        stream.Write(data, 0, data.Length);
+                        stream.Flush(true);
+                    }
+                    if (File.Exists(path)) File.Replace(pending, path, null);
+                    else File.Move(pending, path);
+                }
+                finally
+                {
+                    File.Delete(pending);
+                }
             }
         }
     }

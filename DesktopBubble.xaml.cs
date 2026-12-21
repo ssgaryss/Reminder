@@ -1,9 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace RestReminder
 {
@@ -12,6 +14,10 @@ namespace RestReminder
         private readonly Action restore;
         private readonly Action exit;
         private readonly Func<string> tooltip;
+        private readonly PetBehavior behavior = new PetBehavior();
+        private readonly Stopwatch clock = new Stopwatch();
+        private readonly DispatcherTimer stateTimer = new DispatcherTimer(DispatcherPriority.Background);
+        private readonly DispatcherTimer pendingClick = new DispatcherTimer(DispatcherPriority.Background);
         private Point dragStart;
         private IntPtr handle;
 
@@ -24,11 +30,63 @@ namespace RestReminder
             var workArea = SystemParameters.WorkArea;
             Left = workArea.Right - Width - 10;
             Top = workArea.Top + (workArea.Height - Height) * .76;
+            stateTimer.Tick += (_, _) => UpdateAction();
+            pendingClick.Tick += (_, _) => Trigger(PetAction.Jump);
+            PreviewMouseRightButtonDown += (_, _) => pendingClick.Stop();
+            Closed += (_, _) => StopBehavior();
             IsVisibleChanged += (_, _) =>
             {
-                if (!IsVisible) return;
+                if (!IsVisible)
+                {
+                    StopBehavior();
+                    return;
+                }
                 KeepOnScreen();
+                clock.Restart();
+                UpdateAction(restart: true);
             };
+        }
+
+        private void StopBehavior()
+        {
+            pendingClick.Stop();
+            stateTimer.Stop();
+            clock.Reset();
+            behavior.Reset();
+            if (IsMouseCaptured) ReleaseMouseCapture();
+        }
+
+        internal void Wave() => Trigger(PetAction.Wave);
+
+        private void PreviewAction(object sender, RoutedEventArgs e) =>
+            Trigger((PetAction)((MenuItem)sender).Tag, preview: true);
+
+        private void Trigger(PetAction action, bool preview = false)
+        {
+            pendingClick.Stop();
+            if (!IsVisible) return;
+            behavior.Trigger(action, clock.Elapsed, preview);
+            UpdateAction(restart: true);
+        }
+
+        private void UpdateAction(bool restart = false)
+        {
+            stateTimer.Stop();
+            if (!IsVisible) return;
+            TimeSpan idle = GetIdleTime();
+            TimeSpan now = clock.Elapsed;
+            PetAction action = behavior.Resolve(now, idle);
+            if (restart || action != Pet.Action) Pet.Play(action, restart);
+            stateTimer.Interval = behavior.NextCheck(now, idle);
+            stateTimer.Start();
+        }
+
+        private static TimeSpan GetIdleTime()
+        {
+            var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+            if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;
+            // Both counters use the same unsigned 32-bit millisecond time base.
+            return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.Time));
         }
 
         private void ShowStatus(object sender, ToolTipEventArgs e) => Status.Text = tooltip();
@@ -38,6 +96,7 @@ namespace RestReminder
         private void StartDrag(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
+            pendingClick.Stop();
             if (e.ClickCount == 2)
             {
                 restore();
@@ -58,7 +117,17 @@ namespace RestReminder
             KeepOnScreen();
         }
 
-        private void EndDrag(object sender, MouseButtonEventArgs e) => ReleaseMouseCapture();
+        private void EndDrag(object sender, MouseButtonEventArgs e)
+        {
+            // DragMove releases capture before moving. Only a click keeps it.
+            if (!IsMouseCaptured) return;
+            ReleaseMouseCapture();
+            var delta = e.GetPosition(this) - dragStart;
+            if (!IsVisible || Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+                Math.Abs(delta.Y) >= SystemParameters.MinimumVerticalDragDistance) return;
+            pendingClick.Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime());
+            pendingClick.Start();
+        }
 
         protected override void OnSourceInitialized(EventArgs e)
         {
@@ -126,6 +195,12 @@ namespace RestReminder
         }
         [StructLayout(LayoutKind.Sequential)]
         private struct MonitorInfo { public int Size; public NativeRect Bounds, Work; public int Flags; }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LastInputInfo { public uint Size, Time; }
+        [DllImport("user32.dll")]
+        private static extern bool GetLastInputInfo(ref LastInputInfo info);
+        [DllImport("user32.dll")]
+        private static extern uint GetDoubleClickTime();
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

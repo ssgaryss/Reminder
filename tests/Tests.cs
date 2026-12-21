@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace RestReminder.Tests
 {
@@ -157,6 +158,92 @@ namespace RestReminder.Tests
             Check(Pixels(3).SequenceEqual(new[] { red, 0, 0 }), "GIF clear-to-background and transparent pixels");
         }
 
+        private static void PetActions()
+        {
+            var state = new PetBehavior();
+            var zero = TimeSpan.Zero;
+            var idle = TimeSpan.FromMinutes(5);
+            TimeSpan Ms(int value) => TimeSpan.FromMilliseconds(value);
+            Check(state.Resolve(zero, idle - Ms(1)) == PetAction.Idle &&
+                state.NextCheck(zero, idle - Ms(1)) == Ms(1) &&
+                state.Resolve(Ms(1), idle) == PetAction.Sleep, "Pet sleeps at exactly five minutes without input");
+            Check(state.NextCheck(Ms(1), idle) <= Ms(250) && state.Resolve(Ms(251), zero) == PetAction.Idle,
+                "Fresh input wakes a sleeping pet promptly");
+
+            state.Trigger(PetAction.Jump, Ms(500));
+            Check(state.Resolve(Ms(1649), idle) == PetAction.Jump && state.NextCheck(Ms(1649), idle) == Ms(1) &&
+                state.Resolve(Ms(1650), zero) == PetAction.Idle, "Click jump lasts 1150 ms and takes priority over sleep");
+            state.Trigger(PetAction.Wave, Ms(2000));
+            Check(state.Resolve(Ms(4999), idle) == PetAction.Wave && state.Resolve(Ms(5000), idle) == PetAction.Sleep,
+                "A reminder wakes the pet for three seconds and then restores sleep");
+            state.Trigger(PetAction.Wave, Ms(6000));
+            state.Trigger(PetAction.Jump, Ms(6200));
+            Check(state.Resolve(Ms(6200), zero) == PetAction.Jump && state.Resolve(Ms(7350), zero) == PetAction.Idle,
+                "A new click supersedes the previous action without replaying it");
+            foreach (var action in new[] { PetAction.Jump, PetAction.Wave, PetAction.Sleep })
+            {
+                state.Trigger(action, Ms(8000), preview: true);
+                Check(state.Resolve(Ms(10999), zero) == action && state.Resolve(Ms(11000), zero) == PetAction.Idle,
+                    $"Preview {action} for three seconds independently of input");
+            }
+            state.Trigger(PetAction.Jump, Ms(12000));
+            state.Reset();
+            Check(state.Resolve(zero, zero) == PetAction.Idle && state.Resolve(zero, idle) == PetAction.Sleep,
+                "Reset discards the active action when a hidden pet restarts its clock");
+        }
+
+        private static void PetLibrary(byte[] png, byte[] gif, ImageSource fallback)
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "RestReminder.Pets-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                PetImage.Library Open() => new PetImage.Library(folder, fallback);
+                var pets = Open();
+                Check(pets.UseCat && !pets.Has(PetAction.Idle) && pets.For(PetAction.Wave).Frame == fallback,
+                    "Fresh library selects the built-in cat and has no custom images");
+
+                File.WriteAllBytes(Path.Combine(folder, "Pet.png"), png);
+                pets = Open();
+                Check(!pets.UseCat && pets.Has(PetAction.Idle) && pets.For(PetAction.Idle).Frame != fallback,
+                    "Recognize an existing custom image from before the mode setting");
+                pets.Clear(PetAction.Idle);
+                Check(!Open().UseCat, "Clearing the legacy image preserves the user's custom mode");
+
+                pets.Import(PetAction.Idle, gif);
+                pets.Import(PetAction.Jump, png);
+                pets.Import(PetAction.Wave, gif);
+                Check(!pets.Has(PetAction.Sleep) && pets.For(PetAction.Sleep).Animation!.SequenceEqual(gif) &&
+                    pets.For(PetAction.Jump).Animation == null && pets.For(PetAction.Wave).Animation != null,
+                    "Empty action uses animated idle while other slots keep their own images");
+                pets.SelectCat(true);
+                pets = Open();
+                Check(pets.UseCat && pets.Has(PetAction.Wave) && pets.Has(PetAction.Jump),
+                    "Built-in mode persists without erasing custom actions");
+                pets.SelectCat(false);
+                Check(!Open().UseCat, "Custom mode survives reopening");
+                Reject(() => pets.Import(PetAction.Wave, new byte[] { 1, 2, 3 }), "Reject incomplete custom image");
+                Check(Open().For(PetAction.Wave).Animation!.SequenceEqual(gif),
+                    "Invalid replacement leaves the previous animation on disk");
+                pets.Import(PetAction.Wave, png);
+                pets = Open();
+                Check(pets.Has(PetAction.Wave) && pets.For(PetAction.Wave).Animation == null,
+                    "Replacing a GIF with a PNG does not resurrect the old GIF on restart");
+                pets.Clear(PetAction.Wave);
+                Check(!pets.Has(PetAction.Wave) && pets.For(PetAction.Wave).Animation!.SequenceEqual(gif) &&
+                    pets.Has(PetAction.Jump), "Clearing one slot restores idle fallback without touching the others");
+                pets.Clear(PetAction.Idle);
+                pets = Open();
+                Check(!pets.Has(PetAction.Idle) && pets.For(PetAction.Sleep).Frame == fallback &&
+                    pets.Has(PetAction.Jump), "Clearing idle restores the default fallback but keeps action images");
+            }
+            finally
+            {
+                foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
+                Directory.Delete(folder);
+            }
+        }
+
         private static void PetImages()
         {
             GifComposition();
@@ -175,11 +262,13 @@ namespace RestReminder.Tests
                 return stream.ToArray();
             }
 
-            var png = PetImage.Decode(Encode(new PngBitmapEncoder(), 0));
+            var pngBytes = Encode(new PngBitmapEncoder(), 0);
+            var png = PetImage.Decode(pngBytes);
             Check(png.Frame.Width > 0 && png.Animation == null, "PNG decodes as a still image");
             var data = Encode(new GifBitmapEncoder(), 0, 1);
             var gif = PetImage.Decode(data);
             Check(gif.Frame.Width > 0 && gif.Animation != null, "Animated GIF retains playback data");
+            PetLibrary(pngBytes, data, png.Frame);
 
             byte[] Pixels(int index)
             {
@@ -270,13 +359,24 @@ namespace RestReminder.Tests
 
         private static void Notifications()
         {
+            var settings = new PetSettings();
+            try { Render(settings, "PetSettings"); }
+            finally { settings.Close(); }
+
             var bubble = new DesktopBubble(() => { }, () => { }, () => "测试");
             try
             {
                 Render(bubble, "Bubble");
                 Check(!bubble.ShowActivated && !bubble.ShowInTaskbar, "Floating icon does not take focus or occupy the taskbar");
+                var actions = bubble.Orb.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<PetAction>();
+                Check(new HashSet<PetAction>(actions).SetEquals(new[] { PetAction.Jump, PetAction.Wave, PetAction.Sleep }),
+                    "Pet menu contains previews for jump, wave and sleep");
+                bubble.Wave();
+                Check(bubble.Pet.Action == PetAction.Idle, "A hidden desktop pet ignores reminder gestures");
                 var preview = new ActivityToast("起来走一走", "去接杯水，顺便在屋里走一圈。", true, bubble);
                 Render(preview, "Preview");
+                Check(preview.Avatar.Action == PetAction.Wave && preview.Avatar.Visibility == Visibility.Visible,
+                    "A reminder preview waves when no desktop pet is visible");
                 Check(preview.IsPreview && preview.Heading.Text == "起来走一走" && !preview.ShowActivated,
                     "Preview shows the requested activity without taking focus");
                 Click(preview.SnoozeButton);
@@ -284,6 +384,7 @@ namespace RestReminder.Tests
 
                 var toast = new ActivityToast("该休息了", "", false, bubble);
                 Render(toast, "Reminder");
+                Check(toast.Avatar.Action == PetAction.Wave, "Scheduled reminders also start with a wave");
                 Click(toast.SnoozeButton);
                 Check(!toast.IsPreview && toast.Snoozed, "Reminder snooze button requests a delay");
                 var dismissed = new ActivityToast("喝水", "", false);
@@ -294,6 +395,20 @@ namespace RestReminder.Tests
         }
 
         // Optional native-window test, without any desktop input injection or changes to the real list.
+        private static int CountUpdates(DrawingImage image)
+        {
+            int updates = 0;
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+            void Updated(object? sender, EventArgs e) => ++updates;
+            image.Changed += Updated;
+            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+            image.Changed -= Updated;
+            return updates;
+        }
+
         private static void WindowLifecycle(string path)
         {
             var window = new MainWindow(path)
@@ -312,9 +427,26 @@ namespace RestReminder.Tests
                 Check(bubble.IsVisible && !window.IsVisible && bubble.Pet.Source != null,
                     "Background startup displays the pet and hides settings");
                 bubble.Opacity = 0;
-                var restore = (MenuItem)bubble.Orb.ContextMenu.Items[0];
+                var art = bubble.Pet.Source as DrawingImage ?? throw new Exception("Missing cat drawing");
+                Check(CountUpdates(art) > 0, "Live pet advances its actual drawing while visible");
+                var menu = bubble.Orb.ContextMenu.Items.OfType<MenuItem>().ToList();
+                foreach (var item in menu.Where(i => i.Tag is PetAction))
+                {
+                    item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    Check(bubble.Pet.Action == (PetAction)item.Tag, $"Pet menu plays {item.Tag}");
+                }
+                var attached = new ActivityToast("喝水", "", false, bubble) { Opacity = 0 };
+                try
+                {
+                    attached.Show();
+                    Check(bubble.Pet.Action == PetAction.Wave && attached.Avatar.Visibility == Visibility.Collapsed,
+                        "A visible pet waves instead of duplicating the avatar inside the card");
+                }
+                finally { attached.Close(); }
+                var restore = menu.Single(i => (string)i.Header == "打开桌面提醒");
                 restore.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Check(window.IsVisible && !bubble.IsVisible, "Pet menu opens the settings window");
+                Check(CountUpdates(art) == 0, "Hiding the pet stops its animation timer");
                 window.UpdateLayout();
                 var preview = FindVisual<Button>(window.Rows, b => b.Content as string == "预览");
                 Click(preview ?? throw new Exception("No preview button"));
@@ -325,6 +457,8 @@ namespace RestReminder.Tests
                 window.MinimizeToBubble();
                 Check(bubble.IsVisible && !window.IsVisible &&
                     Application.Current.Windows.OfType<DesktopBubble>().Count() == 1, "Minimize reuses the same pet");
+                Check(bubble.Pet.Action == PetAction.Idle || bubble.Pet.Action == PetAction.Sleep,
+                    "The hidden pet discarded the wave and now reflects actual idle time");
             }
             finally { window.Close(); }
             Check(!Application.Current.Windows.OfType<DesktopBubble>().Any(), "Exit closes the desktop pet");
@@ -352,10 +486,14 @@ namespace RestReminder.Tests
                 Storage(storePath);
                 Timing();
                 Changes();
+                PetActions();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 try
                 {
+                    // Never read a real user's chosen image into a test screenshot.
+                    PetImage.Local = new PetImage.Library(temp, new DrawingImage());
                     PetImages();
+                    PetArtTests.Run(args.Contains("--preview"));
                     Editor(editorPath);
                     Notifications();
                     if (args.Contains("--windows")) WindowLifecycle(editorPath);
