@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using static RestReminder.PetDrawing;
 using System.Windows;
 using System.Windows.Media;
 
@@ -8,58 +8,13 @@ namespace RestReminder
     // A 256-unit stage. The feet stay on the same ground line in every pose.
     internal static class CatArt
     {
-        private const double Tau = Math.PI * 2;
-        private static readonly Dictionary<string, Geometry> Paths = new Dictionary<string, Geometry>();
-        private static readonly Dictionary<string, Brush> Paints = new Dictionary<string, Brush>();
-        private static readonly Dictionary<(string, double), Pen> Lines = new Dictionary<(string, double), Pen>();
         private const string Ink = "693722", Cream = "FFF3D9", Stripe = "CD581E";
-
-        private static Brush Paint(string swatch)
-        {
-            if (Paints.TryGetValue(swatch, out var value)) return value;
-            Color ColorOf(string code) => (Color)ColorConverter.ConvertFromString("#" + code);
-            string[] colors = swatch.Split('/');
-            value = colors.Length == 1 ? new SolidColorBrush(ColorOf(colors[0])) :
-                new LinearGradientBrush(ColorOf(colors[0]), ColorOf(colors[1]), 90);
-            value.Freeze();
-            Paints.Add(swatch, value);
-            return value;
-        }
-
-        private static Pen Line(string color, double thickness)
-        {
-            if (Lines.TryGetValue((color, thickness), out var pen)) return pen;
-            pen = new Pen(Paint(color), thickness)
-            {
-                StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
-            };
-            pen.Freeze();
-            Lines.Add((color, thickness), pen);
-            return pen;
-        }
-
-        private static Geometry Shape(string path)
-        {
-            if (Paths.TryGetValue(path, out var cached)) return cached;
-            var result = Geometry.Parse(path);
-            result.Freeze();
-            Paths.Add(path, result);
-            return result;
-        }
 
         private static void Fill(DrawingContext c, string fill, string path, double outline = 0) =>
             c.DrawGeometry(Paint(fill), outline > 0 ? Line(Ink, outline) : null, Shape(path));
 
-        private static void Stroke(DrawingContext c, string color, double thickness, string path) =>
-            c.DrawGeometry(null, Line(color, thickness), Shape(path));
-
         private static void Dot(DrawingContext c, string color, double x, double y, double w, double h, double rim = 0) =>
             c.DrawEllipse(Paint(color), rim > 0 ? Line(Ink, rim) : null, new Point(x, y), w, h);
-
-        private static double Clamp(double x) => Math.Min(1, Math.Max(0, x));
-        private static double Ease(double x) => Clamp(x) * Clamp(x) * (3 - 2 * Clamp(x));
-        private static double Pulse(double x, double center, double radius) => Ease(1 - Math.Abs(x - center) / radius);
-        private static double Arc(double phase) => 4 * Clamp(phase) * (1 - Clamp(phase));
 
         internal static void Draw(DrawingContext c, PetAction action, double seconds)
         {

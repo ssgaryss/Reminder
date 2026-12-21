@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -9,6 +11,7 @@ namespace RestReminder
     public partial class PetSettings : Window
     {
         private readonly DispatcherTimer returnToIdle = new DispatcherTimer();
+        private readonly Dictionary<RadioButton, PetKind> modes;
         private readonly Motion[] motions =
         {
             new Motion(PetAction.Idle, "待机", "偶尔眨眨眼"),
@@ -20,6 +23,13 @@ namespace RestReminder
         public PetSettings()
         {
             InitializeComponent();
+            modes = new()
+            {
+                [PikachuMode] = PetKind.Pikachu,
+                [PandaMode] = PetKind.Panda,
+                [CatMode] = PetKind.Cat,
+                [CustomMode] = PetKind.Custom
+            };
             Motions.ItemsSource = motions;
             returnToIdle.Tick += (_, _) => Play(PetAction.Idle);
             Refresh(PetAction.Idle);
@@ -34,9 +44,10 @@ namespace RestReminder
 
         private void Refresh(PetAction action)
         {
-            CatMode.IsChecked = PetImage.UseCat;
-            CustomMode.IsChecked = !PetImage.UseCat;
-            Hint.Text = PetImage.UseCat ? "点击下方动作播放" : "GIF / PNG · 未设置的动作使用待机图";
+            var kind = PetImage.Kind;
+            foreach (var mode in modes)
+                mode.Key.IsChecked = mode.Value == kind;
+            Hint.Text = kind == PetKind.Custom ? "GIF / PNG · 未设置的动作使用待机图" : "点击下方动作播放";
             Play(action);
         }
 
@@ -62,9 +73,9 @@ namespace RestReminder
 
         private void ChangeMode(object sender, RoutedEventArgs e)
         {
-            bool useCat = sender == CatMode;
-            if (PetImage.UseCat != useCat)
-                Apply(() => PetImage.SelectCat(useCat), PetAction.Idle);
+            var kind = modes[(RadioButton)sender];
+            if (PetImage.Kind != kind)
+                Apply(() => PetImage.SelectKind(kind), PetAction.Idle);
         }
 
         private void ImportImage(object sender, RoutedEventArgs e)
@@ -107,7 +118,7 @@ namespace RestReminder
             public PetAction Action { get; }
             public string Name { get; }
             public bool Playing { get; private set; }
-            public bool Custom => !PetImage.UseCat;
+            public bool Custom => PetImage.Kind == PetKind.Custom;
             public bool HasImage => Custom && PetImage.Has(Action);
             public string Trigger => Custom && Action == PetAction.Idle ? "平时显示" : trigger;
             public string ImportText => HasImage ? "更换" : "导入";

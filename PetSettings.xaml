@@ -132,6 +132,8 @@
 
             <Border Grid.Row="1" Background="#202743" CornerRadius="11" Padding="3">
                 <UniformGrid Rows="1">
+                    <RadioButton x:Name="PikachuMode" GroupName="Appearance" Content="皮卡丘" Checked="ChangeMode"/>
+                    <RadioButton x:Name="PandaMode" GroupName="Appearance" Content="小熊猫" Checked="ChangeMode"/>
                     <RadioButton x:Name="CatMode" GroupName="Appearance" Content="互动橘猫" Checked="ChangeMode"/>
                     <RadioButton x:Name="CustomMode" GroupName="Appearance" Content="自定义" Checked="ChangeMode"/>
                 </UniformGrid>

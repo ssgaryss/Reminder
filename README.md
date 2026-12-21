@@ -4,7 +4,7 @@
 
 ## 免编译下载
 
-[下载 Windows 便携版 v1.1.0](https://github.com/ssgaryss/Reminder/releases/download/v1.1.0/Reminder-1.1.0-Windows.zip) · [所有版本](https://github.com/ssgaryss/Reminder/releases)
+[下载 Windows 便携版 v1.2.0](https://github.com/ssgaryss/Reminder/releases/download/v1.2.0/Reminder-1.2.0-Windows.zip) · [所有版本](https://github.com/ssgaryss/Reminder/releases)
 
 在带 .NET Framework 4.8 的 Windows 10 / 11 上，右键 ZIP 选择 **全部提取**，然后双击 **RestReminder.exe**。请保留同目录下的配置文件。需要登录后自动提醒时，请先把解压出的文件放到固定位置，再勾选 **登录时启动**。
 
@@ -26,18 +26,22 @@
 
 ## 宠物与动作
 
-双击桌面宠物打开设置，点 **宠物与动作 → 互动橘猫**。从旧版升级时会保留已选的自定义图片。切换回橘猫不会删除自定义素材。
+全新安装默认显示皮卡丘。双击桌面宠物，点 **宠物与动作** 可以切换 **皮卡丘**、**小熊猫**、**互动橘猫** 或 **自定义**。从旧版升级时，程序会保留已保存的选择和自定义图片。如果仍看到以前的静态图，选 **皮卡丘** 即可启用动画。
 
-![桌面橘猫的四种动作](docs/PetActions.gif)
+![皮卡丘的待机、跳跃、挥手和入睡与醒来](docs/PikachuActions.gif)
 
 | 动作 | 触发方式 |
 | --- | --- |
-| 待机 | 橘猫会呼吸、眨眼、动耳朵和摇尾巴 |
-| 跳跃 | 单击桌面宠物。双击打开设置，拖动可移位 |
-| 挥手 | 提醒出现时挥手 3 秒，并在旁边显示提醒内容 |
-| 睡觉 | 连续 5 分钟没有键鼠输入时趴下睡觉，恢复操作后醒来。电脑电源状态不变 |
+| 待机 | 皮卡丘会呼吸、眨眼、转头、抖耳朵和摆动尾巴 |
+| 跳跃 | 单击后先蹲下再跃起，落地时轻轻回弹。双击打开设置，拖动可移位 |
+| 挥手 | 提醒出现时挥手 3 秒，眨眼打招呼，旁边显示提醒内容 |
+| 睡觉 | 键鼠空闲 5 分钟后趴下睡觉，恢复操作时打哈欠、伸懒腰。电脑电源状态不变 |
 
-可以右键宠物预览动作。**宠物与动作 → 自定义** 支持分别为每种动作导入本地 GIF 或 PNG。未配置的动作沿用待机图片。多帧 GIF 会循环播放，PNG 静态显示。建议选择主体居中、透明背景的方形 GIF，宽高各不超过 1024 像素，文件不超过 16 MB。隐藏窗口时会停止播放。
+右键宠物可以预览动作。想直接看睡醒的过程，在动作预览里先点 **睡觉**，再点 **待机**。
+
+**宠物与动作 → 自定义** 支持分别为每种动作导入本地 GIF 或 PNG。未配置的动作沿用待机图片。多帧 GIF 会循环播放，PNG 静态显示。建议选择主体居中、透明背景的方形 GIF，宽高各不超过 1024 像素，文件不超过 16 MB。隐藏窗口时会停止播放。
+
+[查看互动橘猫的动作预览](docs/PetActions.gif)
 
 ## 从源码安装和更新
 
@@ -55,7 +59,7 @@ dotnet build .\RestReminder.csproj -c Release --source .
 ## 本机数据和图片
 
 - 提醒列表保存在 `%LOCALAPPDATA%\RestReminder\reminders.xml`，首次修改时创建。程序不需要联网。
-- 默认橘猫由 WPF 实时绘制。自定义图片保存在同一目录的 `Pet.png`、`Pet.gif` 或以动作命名的图片文件中。清除一个动作只会移除该动作的本地副本。`PetMode.txt` 记录选中的模式。
+- 三只内置宠物由 WPF 实时绘制，无需额外下载图片。自定义图片保存在同一目录的 `Pet.png`、`Pet.gif` 或以动作命名的图片文件中。清除一个动作只会移除该动作的本地副本。`PetMode.txt` 记录选中的模式。
 - 要卸载，请先取消登录启动、退出程序，再移除开始菜单快捷方式和安装目录。删除目录前可备份上述数据文件。
 
 ## 测试
@@ -66,10 +70,10 @@ dotnet build .\tests\RestReminder.Tests.csproj -c Release --source .
 .\tests\bin\Release\net48\RestReminder.Tests.exe --windows
 ```
 
-默认测试在临时文件中读写提醒并离屏渲染界面。加上 `--windows` 会短暂创建真实 WPF 窗口，检查桌面宠物、菜单恢复、预览和最小化。加上 `--preview` 可在测试程序同目录导出 `PetActions.gif`。测试不会改写个人提醒、图片或创建计划任务。
+默认测试在临时文件中读写提醒并离屏渲染界面。加上 `--windows` 会短暂创建真实 WPF 窗口，检查桌面宠物、菜单恢复、预览和最小化。加上 `--preview` 可在测试程序同目录导出 `PikachuActions.gif`、`PandaActions.gif` 和 `PetActions.gif`。测试不会改写个人提醒、图片或创建计划任务。
 
 <details>
-<summary>默认插图的制作方式</summary>
+<summary>自定义模式备用插图的制作方式</summary>
 
 [Pet.png](Pet.png) 使用内置 imagegen 生成，启用透明背景。提示词如下。
 

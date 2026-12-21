@@ -15,18 +15,20 @@ namespace RestReminder
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private Playback? playback;
         private readonly Stopwatch elapsed = new Stopwatch();
+        private readonly Stopwatch ambient = Stopwatch.StartNew();
         private readonly DrawingGroup drawing = new DrawingGroup();
-        private readonly DrawingImage cat;
+        private readonly DrawingImage mascot;
+        private bool waking;
         private ImageSource? still;
         internal PetAction Action { get; private set; }
 
         public AnimatedPet()
         {
-            cat = new DrawingImage(drawing);
+            mascot = new DrawingImage(drawing);
             timer.Tick += (_, _) =>
             {
                 if (playback != null) NextFrame();
-                else if (Source == cat) PaintCat();
+                else if (Source == mascot) PaintMascot();
             };
             Loaded += (_, _) => Refresh();
             IsVisibleChanged += (_, _) => Refresh();
@@ -37,32 +39,49 @@ namespace RestReminder
         internal void Play(PetAction action, bool restart = false)
         {
             if (Action == action && !restart) return;
+            bool wake = IsVisible && HasWakeAnimation &&
+                        Action == PetAction.Sleep && action != PetAction.Sleep;
             Action = action;
-            Refresh();
+            Refresh(wake);
         }
 
-        private void PaintCat()
+        private static bool HasWakeAnimation =>
+            PetImage.Kind == PetKind.Pikachu || PetImage.Kind == PetKind.Panda;
+
+        private void PaintMascot()
         {
+            double seconds = elapsed.Elapsed.TotalSeconds;
             using var dc = drawing.Open();
-            CatArt.Draw(dc, Action, elapsed.Elapsed.TotalSeconds);
+            if (PetImage.Kind == PetKind.Pikachu)
+                PikachuArt.Draw(dc, Action, seconds, waking, ambient.Elapsed.TotalSeconds);
+            else if (PetImage.Kind == PetKind.Panda)
+                PandaArt.Draw(dc, Action, seconds, waking, ambient.Elapsed.TotalSeconds);
+            else
+                CatArt.Draw(dc, Action, seconds);
+
+            // Use a higher frame rate while settling to sleep and stretching awake.
+            bool transition = HasWakeAnimation &&
+                ((waking && seconds < 1.4) || (Action == PetAction.Sleep && seconds < 1));
+            var interval = TimeSpan.FromMilliseconds(transition ? 32 : Action switch
+            {
+                PetAction.Sleep => 80, PetAction.Idle => 52, _ => 32
+            });
+            if (timer.Interval != interval) timer.Interval = interval;
         }
 
-        internal void Refresh()
+        internal void Refresh() => Refresh(false);
+
+        private void Refresh(bool wake)
         {
             Stop();
-            if (PetImage.UseCat)
+            if (PetImage.Kind != PetKind.Custom)
             {
-                Source = cat;
+                waking = wake;
+                still = null;
+                Source = mascot;
                 elapsed.Restart();
-                PaintCat();
-                if (IsLoaded && IsVisible)
-                {
-                    timer.Interval = TimeSpan.FromMilliseconds(Action switch
-                    {
-                        PetAction.Sleep => 80, PetAction.Idle => 52, _ => 32
-                    });
-                    timer.Start();
-                }
+                PaintMascot();
+                if (IsLoaded && IsVisible) timer.Start();
                 return;
             }
             (still, byte[]? data) = PetImage.For(Action);

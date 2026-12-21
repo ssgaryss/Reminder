@@ -199,29 +199,39 @@ namespace RestReminder.Tests
             try
             {
                 PetImage.Library Open() => new PetImage.Library(folder, fallback);
+                var modePath = Path.Combine(folder, "PetMode.txt");
                 var pets = Open();
-                Check(pets.UseCat && !pets.Has(PetAction.Idle) && pets.For(PetAction.Wave).Frame == fallback,
-                    "Fresh library selects the built-in cat and has no custom images");
+                Check(pets.Kind == PetKind.Pikachu && !pets.Has(PetAction.Idle) && pets.For(PetAction.Wave).Frame == fallback,
+                    "Fresh library starts with Pikachu and has no custom images");
 
                 File.WriteAllBytes(Path.Combine(folder, "Pet.png"), png);
                 pets = Open();
-                Check(!pets.UseCat && pets.Has(PetAction.Idle) && pets.For(PetAction.Idle).Frame != fallback,
+                Check(pets.Kind == PetKind.Custom && pets.Has(PetAction.Idle) && pets.For(PetAction.Idle).Frame != fallback,
                     "Recognize an existing custom image from before the mode setting");
                 pets.Clear(PetAction.Idle);
-                Check(!Open().UseCat, "Clearing the legacy image preserves the user's custom mode");
+                Check(Open().Kind == PetKind.Custom, "Clearing the legacy image preserves the user's custom mode");
 
+                pets.SelectKind(PetKind.Pikachu);
                 pets.Import(PetAction.Idle, gif);
+                Check(pets.Kind == PetKind.Custom && Open().Kind == PetKind.Custom,
+                    "Importing an image switches from Pikachu to custom mode");
                 pets.Import(PetAction.Jump, png);
                 pets.Import(PetAction.Wave, gif);
                 Check(!pets.Has(PetAction.Sleep) && pets.For(PetAction.Sleep).Animation!.SequenceEqual(gif) &&
                     pets.For(PetAction.Jump).Animation == null && pets.For(PetAction.Wave).Animation != null,
                     "Empty action uses animated idle while other slots keep their own images");
-                pets.SelectCat(true);
-                pets = Open();
-                Check(pets.UseCat && pets.Has(PetAction.Wave) && pets.Has(PetAction.Jump),
-                    "Built-in mode persists without erasing custom actions");
-                pets.SelectCat(false);
-                Check(!Open().UseCat, "Custom mode survives reopening");
+                foreach (var (kind, token) in new[]
+                {
+                    (PetKind.Pikachu, "pikachu"), (PetKind.Panda, "panda"),
+                    (PetKind.Cat, "cat"), (PetKind.Custom, "custom")
+                })
+                {
+                    pets.SelectKind(kind);
+                    pets = Open();
+                    Check(File.ReadAllText(modePath) == token && pets.Kind == kind &&
+                        pets.Has(PetAction.Idle) && pets.Has(PetAction.Wave) && pets.Has(PetAction.Jump),
+                        $"Reopening {token} mode preserves custom images");
+                }
                 Reject(() => pets.Import(PetAction.Wave, new byte[] { 1, 2, 3 }), "Reject incomplete custom image");
                 Check(Open().For(PetAction.Wave).Animation!.SequenceEqual(gif),
                     "Invalid replacement leaves the previous animation on disk");
@@ -360,7 +370,31 @@ namespace RestReminder.Tests
         private static void Notifications()
         {
             var settings = new PetSettings();
-            try { Render(settings, "PetSettings"); }
+            try
+            {
+                Render(settings, "PetSettings");
+                var tools = FindVisual<StackPanel>(settings.Motions, panel => panel.Name == "Tools")
+                    ?? throw new Exception("Missing custom image controls");
+                Check(settings.PikachuMode.IsChecked == true && PetImage.Kind == PetKind.Pikachu &&
+                    tools.Visibility == Visibility.Collapsed, "Pet settings default to Pikachu with image controls hidden");
+                settings.PandaMode.IsChecked = true;
+                Render(settings, "PetSettingsPanda");
+                Check(PetImage.Kind == PetKind.Panda && settings.PikachuMode.IsChecked == false &&
+                    tools.Visibility == Visibility.Collapsed, "The panda remains available as a built-in pet");
+                Click(settings.JumpPreview);
+                settings.CatMode.IsChecked = true;
+                Render(settings, "PetSettingsCat");
+                Check(PetImage.Kind == PetKind.Cat && settings.PetPreview.Action == PetAction.Idle &&
+                    tools.Visibility == Visibility.Collapsed, "Switching to the cat resets the preview to idle");
+                settings.CustomMode.IsChecked = true;
+                Render(settings, "PetSettingsCustom");
+                Check(PetImage.Kind == PetKind.Custom && tools.Visibility == Visibility.Visible &&
+                    settings.PetPreview.Source == PetImage.For(PetAction.Idle).Frame,
+                    "Custom mode shows the user's image and import controls");
+                settings.PikachuMode.IsChecked = true;
+                Check(PetImage.Kind == PetKind.Pikachu && settings.CustomMode.IsChecked == false &&
+                    tools.Visibility == Visibility.Collapsed, "Returning to Pikachu hides the custom controls");
+            }
             finally { settings.Close(); }
 
             var bubble = new DesktopBubble(() => { }, () => { }, () => "测试");
@@ -424,10 +458,10 @@ namespace RestReminder.Tests
             {
                 window.MinimizeToBubble();
                 var bubble = Application.Current.Windows.OfType<DesktopBubble>().Single();
-                Check(bubble.IsVisible && !window.IsVisible && bubble.Pet.Source != null,
-                    "Background startup displays the pet and hides settings");
+                Check(PetImage.Kind == PetKind.Pikachu && bubble.IsVisible && !window.IsVisible && bubble.Pet.Source != null,
+                    "Background startup displays Pikachu and hides settings");
                 bubble.Opacity = 0;
-                var art = bubble.Pet.Source as DrawingImage ?? throw new Exception("Missing cat drawing");
+                var art = bubble.Pet.Source as DrawingImage ?? throw new Exception("Missing built-in pet drawing");
                 Check(CountUpdates(art) > 0, "Live pet advances its actual drawing while visible");
                 var menu = bubble.Orb.ContextMenu.Items.OfType<MenuItem>().ToList();
                 foreach (var item in menu.Where(i => i.Tag is PetAction))
@@ -511,6 +545,11 @@ namespace RestReminder.Tests
             {
                 File.Delete(storePath);
                 File.Delete(editorPath);
+                if (Directory.Exists(temp))
+                {
+                    File.Delete(Path.Combine(temp, "PetMode.txt"));
+                    Directory.Delete(temp);
+                }
             }
         }
     }

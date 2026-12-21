@@ -10,6 +10,8 @@ using Microsoft.Win32;
 
 namespace RestReminder
 {
+    internal enum PetKind { Pikachu, Panda, Cat, Custom }
+
     public static class PetImage
     {
         private const int MaxBytes = 16 * 1024 * 1024;
@@ -25,7 +27,7 @@ namespace RestReminder
             set => active = value;
         }
 
-        internal static bool UseCat => Local.UseCat;
+        internal static PetKind Kind => Local.Kind;
         internal static bool Has(PetAction action) => Local.Has(action);
         internal static (ImageSource Frame, byte[]? Animation) For(PetAction action) => Local.For(action);
 
@@ -93,9 +95,9 @@ namespace RestReminder
             }
         }
 
-        internal static void SelectCat(bool useCat)
+        internal static void SelectKind(PetKind kind)
         {
-            try { Local.SelectCat(useCat); }
+            try { Local.SelectKind(kind); }
             catch (Exception ex) when (IsImageError(ex))
             {
                 throw new InvalidOperationException("无法保存宠物选择，请检查文件夹权限。", ex);
@@ -117,7 +119,7 @@ namespace RestReminder
             private readonly string modePath;
             private readonly ImageSource fallback;
             private readonly Dictionary<PetAction, (ImageSource Frame, byte[]? Animation)?> cache = new();
-            internal bool UseCat { get; private set; }
+            internal PetKind Kind { get; private set; }
 
             internal Library(string folder, ImageSource fallback)
             {
@@ -125,28 +127,38 @@ namespace RestReminder
                 this.fallback = fallback;
                 modePath = Path.Combine(folder, "PetMode.txt");
                 // Older installations have no mode setting. Preserve their selected idle image.
-                UseCat = ReadMode() ?? !Has(PetAction.Idle);
+                Kind = ReadMode() ?? (Has(PetAction.Idle) ? PetKind.Custom : PetKind.Pikachu);
             }
 
-            private bool? ReadMode()
+            private PetKind? ReadMode()
             {
                 try
                 {
                     if (!File.Exists(modePath) || new FileInfo(modePath).Length > 16) return null;
                     return File.ReadAllText(modePath).Trim() switch
                     {
-                        "cat" => true,
-                        "custom" => false,
+                        "pikachu" => PetKind.Pikachu,
+                        "panda" => PetKind.Panda,
+                        "cat" => PetKind.Cat,
+                        "custom" => PetKind.Custom,
                         _ => null
                     };
                 }
                 catch (Exception ex) when (IsImageError(ex)) { return null; }
             }
 
-            internal void SelectCat(bool useCat)
+            internal void SelectKind(PetKind kind)
             {
-                Write(modePath, Encoding.ASCII.GetBytes(useCat ? "cat" : "custom"));
-                UseCat = useCat;
+                string mode = kind switch
+                {
+                    PetKind.Pikachu => "pikachu",
+                    PetKind.Panda => "panda",
+                    PetKind.Cat => "cat",
+                    PetKind.Custom => "custom",
+                    _ => throw new ArgumentOutOfRangeException(nameof(kind))
+                };
+                Write(modePath, Encoding.ASCII.GetBytes(mode));
+                Kind = kind;
             }
 
             // Keep the original filenames for Idle. Only app-owned, fixed filenames are writable.
@@ -196,7 +208,7 @@ namespace RestReminder
                 cache.Remove(action);
                 File.Delete(FileFor(action, !gif));
                 cache[action] = image;
-                SelectCat(false);
+                SelectKind(PetKind.Custom);
             }
 
             internal void Clear(PetAction action)
@@ -204,7 +216,8 @@ namespace RestReminder
                 cache.Remove(action);
                 if (!Directory.Exists(folder)) return;
                 // Preserve the mode when removing the only evidence of a legacy custom selection.
-                if (action == PetAction.Idle && !UseCat && !File.Exists(modePath)) SelectCat(false);
+                if (action == PetAction.Idle && Kind == PetKind.Custom && !File.Exists(modePath))
+                    SelectKind(PetKind.Custom);
                 File.Delete(FileFor(action, true));
                 File.Delete(FileFor(action, false));
             }
@@ -221,13 +234,37 @@ namespace RestReminder
                         stream.Write(data, 0, data.Length);
                         stream.Flush(true);
                     }
-                    if (File.Exists(path)) File.Replace(pending, path, null);
+                    if (File.Exists(path))
+                    {
+                        // Windows may still have a reader on a just-written file when
+                        // switching pets quickly. Retry briefly, keeping the old file
+                        // in place until its atomic replacement succeeds.
+                        for (int attempt = 0; ; ++attempt)
+                        {
+                            try
+                            {
+                                File.Replace(pending, path, null);
+                                break;
+                            }
+                            catch (IOException ex) when (attempt < 4 && IsBusy(ex) && File.Exists(pending))
+                            {
+                                System.Threading.Thread.Sleep(10 << attempt);
+                            }
+                        }
+                    }
                     else File.Move(pending, path);
                 }
                 finally
                 {
                     File.Delete(pending);
                 }
+            }
+
+            private static bool IsBusy(IOException ex)
+            {
+                // Win32 sharing violation, lock violation, unable to remove replaced file.
+                int code = ex.HResult & 0xffff;
+                return code == 32 || code == 33 || code == 1175;
             }
         }
     }
