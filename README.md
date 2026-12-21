@@ -4,7 +4,7 @@
 
 ## 免编译下载
 
-[下载 Windows 便携版 v1.2.0](https://github.com/ssgaryss/Reminder/releases/download/v1.2.0/Reminder-1.2.0-Windows.zip) · [所有版本](https://github.com/ssgaryss/Reminder/releases)
+[下载 Windows 便携版 v1.3.0](https://github.com/ssgaryss/Reminder/releases/download/v1.3.0/Reminder-1.3.0-Windows.zip) · [所有版本](https://github.com/ssgaryss/Reminder/releases)
 
 在带 .NET Framework 4.8 的 Windows 10 / 11 上，右键 ZIP 选择 **全部提取**，然后双击 **RestReminder.exe**。请保留同目录下的配置文件。需要登录后自动提醒时，请先把解压出的文件放到固定位置，再勾选 **登录时启动**。
 
@@ -23,6 +23,16 @@
 - 可以预览每条提醒。正式提醒可选 **知道了** 或 **5 分钟后再提醒**。没有操作时，气泡会在 1 分钟后消失。同一时间有多条提醒时，程序会依次显示。
 - 点击窗口右上角的最小化或关闭按钮回到桌面宠物。拖动宠物可移动位置，悬停查看下一条提醒，双击打开设置，右键可退出程序。退出后不再提醒，直到下次打开程序。
 - 锁屏和系统睡眠期间暂停提醒，恢复后不补发。重新打开程序、解锁或从睡眠恢复后，间隔提醒会重新计时，每日提醒仍沿用设置的时刻。
+
+## 贴边探头
+
+把桌宠拖到屏幕左、右、上、下任一边缘，松开后移开鼠标。约 0.65 秒后，它就会藏起身子，露出半个脑袋和小爪子。也可以右键选择 **贴边探头**，让它自动停靠到最近的边缘。
+
+![皮卡丘从屏幕四边探头的动画](docs/EdgePeek.gif)
+
+- 鼠标移到头上就会露出全身，可以照常单击、双击和拖动。收到提醒时会出来挥手，等提醒气泡关闭后再缩回去。
+- 拖回桌面中间，或右键选择 **取消贴边**，即可恢复完整显示。退出再打开会记住上次的位置和贴边状态。
+- 皮卡丘、小熊猫和橘猫有专门的探头和睡觉姿势。自定义 PNG 和 GIF 会显示图片的上半部分。停靠位置以当前显示器的可用区域为准，避开任务栏。
 
 ## 宠物与动作
 
@@ -59,6 +69,7 @@ dotnet build .\RestReminder.csproj -c Release --source .
 ## 本机数据和图片
 
 - 提醒列表保存在 `%LOCALAPPDATA%\RestReminder\reminders.xml`，首次修改时创建。程序不需要联网。
+- `PetPosition.txt` 在移动或停靠宠物时保存位置和方向。退出程序后移除这个文件可恢复初始位置。
 - 三只内置宠物由 WPF 实时绘制，无需额外下载图片。自定义图片保存在同一目录的 `Pet.png`、`Pet.gif` 或以动作命名的图片文件中。清除一个动作只会移除该动作的本地副本。`PetMode.txt` 记录选中的模式。
 - 要卸载，请先取消登录启动、退出程序，再移除开始菜单快捷方式和安装目录。删除目录前可备份上述数据文件。
 
@@ -70,7 +81,7 @@ dotnet build .\tests\RestReminder.Tests.csproj -c Release --source .
 .\tests\bin\Release\net48\RestReminder.Tests.exe --windows
 ```
 
-默认测试在临时文件中读写提醒并离屏渲染界面。加上 `--windows` 会短暂创建真实 WPF 窗口，检查桌面宠物、菜单恢复、预览和最小化。加上 `--preview` 可在测试程序同目录导出 `PikachuActions.gif`、`PandaActions.gif` 和 `PetActions.gif`。测试不会改写个人提醒、图片或创建计划任务。
+默认测试在临时文件中读写提醒并离屏渲染界面。加上 `--windows` 会短暂创建真实 WPF 窗口，检查贴边、悬停、位置恢复、预览和最小化。加上 `--preview` 可在测试程序同目录导出 `EdgePeek.gif`、`PikachuActions.gif`、`PandaActions.gif` 和 `PetActions.gif`。测试不会改写个人提醒、图片或创建计划任务。
 
 <details>
 <summary>自定义模式备用插图的制作方式</summary>

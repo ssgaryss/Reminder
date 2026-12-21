@@ -104,7 +104,7 @@ namespace RestReminder
             Dot(c, "FFEDC3", end.X, end.Y, 14.5, 14.5);
         }
 
-        private static void Face(DrawingContext c, double time, double blink, double lift, double wave, bool sleep)
+        internal static void Face(DrawingContext c, double time, double blink, double lift, double wave, bool sleep)
         {
             for (int i = -1; i <= 1; i += 2)
             {

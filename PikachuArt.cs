@@ -40,9 +40,7 @@ namespace RestReminder
             double tilt = (2.3 * m.Sway + 3.7 * m.Look) * (1 - m.Lift) -
                 9 * m.Wave + 3 * m.Wag - 11 * m.Lift - 8 * m.Curl;
             Pose(c, headX, headY, tilt, 1 + .04 * m.Squat, 1 - .045 * m.Squat - .08 * m.Curl);
-            Ear(c, -1, m, tilt);
-            Ear(c, 1, m, tilt);
-            Head(c, m, seconds);
+            Head(c, m, seconds, tilt);
             c.Pop();
             if (stretch) Arm(c, -1, m);
             if (lifted) Arm(c, 1, m);
@@ -130,8 +128,10 @@ namespace RestReminder
             c.Pop();
         }
 
-        private static void Head(DrawingContext c, Motion m, double seconds)
+        internal static void Head(DrawingContext c, Motion m, double seconds, double tilt)
         {
+            Ear(c, -1, m, tilt);
+            Ear(c, 1, m, tilt);
             const string outline = "M-65 -2C-62 -35 -35 -55 0 -54C40 -54 57 -33 64 -6C68 6 77 19 65 31C43 54 -36 55 -61 34Q-74 23 -65 -2Z";
             Fill(c, "FFE97B/FFCD35", outline, 4);
             Fill(c, "F8B530", "M-64 19Q-46 42 4 39Q58 36 63 5Q74 24 57 34C30 50 -29 51 -58 34Q-66 27 -64 19Z");

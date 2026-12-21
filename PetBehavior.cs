@@ -14,6 +14,8 @@ namespace RestReminder
         private PetAction temporary;
         private TimeSpan until;
 
+        internal bool IsTemporary(TimeSpan now) => now < until;
+
         internal void Trigger(PetAction action, TimeSpan now, bool preview = false)
         {
             temporary = action;
@@ -22,13 +24,13 @@ namespace RestReminder
 
         internal PetAction Resolve(TimeSpan now, TimeSpan idle)
         {
-            if (now < until) return temporary;
+            if (IsTemporary(now)) return temporary;
             return idle >= SleepAfter ? PetAction.Sleep : PetAction.Idle;
         }
 
         internal TimeSpan NextCheck(TimeSpan now, TimeSpan idle)
         {
-            if (now < until) return until - now;
+            if (IsTemporary(now)) return until - now;
             // No input can make the pet fall asleep sooner than the remaining
             // idle period. Only poll frequently when it needs to wake up.
             return idle >= SleepAfter ? TimeSpan.FromMilliseconds(250) : SleepAfter - idle;

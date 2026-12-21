@@ -19,7 +19,11 @@ namespace RestReminder
             Heading.Text = title;
             Hint.Text = hint;
             Avatar.Play(PetAction.Wave);
-            if (bubble?.IsVisible == true) Avatar.Visibility = Visibility.Collapsed;
+            if (bubble?.IsVisible == true)
+            {
+                Avatar.Visibility = Visibility.Collapsed;
+                bubble.TrackReminder(this);
+            }
             if (string.IsNullOrWhiteSpace(hint)) Hint.Visibility = Visibility.Collapsed;
             Card.Measure(new Size(Width, double.PositiveInfinity));
             Height = Math.Ceiling(Card.DesiredSize.Height);

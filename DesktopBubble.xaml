@@ -3,12 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:RestReminder"
         Title="桌面提醒" Width="116" Height="116" WindowStyle="None"
-        AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        AllowsTransparency="True" Background="{x:Null}" ResizeMode="NoResize"
         ShowInTaskbar="False" ShowActivated="False" Topmost="True" Focusable="False"
         WindowStartupLocation="Manual" FontFamily="Microsoft YaHei UI"
         MouseMove="MoveBubble" MouseLeftButtonUp="EndDrag">
-    <Border x:Name="Orb" Cursor="Hand" Background="Transparent"
-            AutomationProperties.Name="桌面提醒，单击跳跃，双击打开，右键显示菜单"
+    <Border x:Name="Orb" Cursor="Hand" Background="#01000000" ClipToBounds="True"
+            AutomationProperties.Name="桌面提醒，单击跳跃，双击打开，拖到屏幕边缘探头，右键显示菜单"
             MouseLeftButtonDown="StartDrag" ToolTipOpening="ShowStatus"
             ToolTipService.InitialShowDelay="250" ToolTipService.ShowDuration="15000">
         <Border.ToolTip>
@@ -16,7 +16,7 @@
                      Foreground="#F5F6FF" FontFamily="Microsoft YaHei UI" Padding="11,8">
                 <StackPanel>
                     <TextBlock x:Name="Status" FontSize="13" FontWeight="SemiBold"/>
-                    <TextBlock Text="单击跳跃 · 双击打开 · 拖动移位 · 右键菜单" Margin="0,4,0,0" Foreground="#C4CDEB"/>
+                    <TextBlock Text="单击跳跃 · 双击打开 · 拖到边缘探头 · 右键菜单" Margin="0,4,0,0" Foreground="#C4CDEB"/>
                 </StackPanel>
             </ToolTip>
         </Border.ToolTip>
@@ -48,13 +48,14 @@
                     </Style>
                 </ContextMenu.ItemContainerStyle>
                 <MenuItem Header="打开桌面提醒" Click="RestoreWindow"/>
+                <MenuItem x:Name="DockItem" Header="贴边探头" Click="ToggleDock"/>
                 <MenuItem Header="预览跳跃" Tag="{x:Static local:PetAction.Jump}" Click="PreviewAction"/>
                 <MenuItem Header="预览挥手" Tag="{x:Static local:PetAction.Wave}" Click="PreviewAction"/>
                 <MenuItem Header="预览睡觉" Tag="{x:Static local:PetAction.Sleep}" Click="PreviewAction"/>
                 <MenuItem Header="退出" Click="ExitReminder"/>
             </ContextMenu>
         </Border.ContextMenu>
-        <local:AnimatedPet x:Name="Pet"
+        <local:AnimatedPet x:Name="Pet" RenderTransformOrigin="0.5,0.5"
                Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
     </Border>
 </Window>

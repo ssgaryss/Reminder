@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 namespace RestReminder.Tests
 {
-    internal static class Tests
+    internal static partial class Tests
     {
         private static int passed;
 
@@ -463,6 +463,7 @@ namespace RestReminder.Tests
                 bubble.Opacity = 0;
                 var art = bubble.Pet.Source as DrawingImage ?? throw new Exception("Missing built-in pet drawing");
                 Check(CountUpdates(art) > 0, "Live pet advances its actual drawing while visible");
+                DockWindow(bubble);
                 var menu = bubble.Orb.ContextMenu.Items.OfType<MenuItem>().ToList();
                 foreach (var item in menu.Where(i => i.Tag is PetAction))
                 {
@@ -521,6 +522,7 @@ namespace RestReminder.Tests
                 Timing();
                 Changes();
                 PetActions();
+                DockGeometry();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 try
                 {
@@ -548,6 +550,7 @@ namespace RestReminder.Tests
                 if (Directory.Exists(temp))
                 {
                     File.Delete(Path.Combine(temp, "PetMode.txt"));
+                    File.Delete(Path.Combine(temp, "PetPosition.txt"));
                     Directory.Delete(temp);
                 }
             }

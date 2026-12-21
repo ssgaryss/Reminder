@@ -121,6 +121,26 @@ namespace RestReminder
             private readonly Dictionary<PetAction, (ImageSource Frame, byte[]? Animation)?> cache = new();
             internal PetKind Kind { get; private set; }
 
+            internal PetDock? LoadDock()
+            {
+                try
+                {
+                    string path = Path.Combine(folder, "PetPosition.txt");
+                    return File.Exists(path) && new FileInfo(path).Length <= 64
+                        ? PetDock.Parse(File.ReadAllText(path)) : null;
+                }
+                catch (Exception ex) when (IsImageError(ex)) { return null; }
+            }
+
+            internal void SaveDock(PetDock dock)
+            {
+                try { Write(Path.Combine(folder, "PetPosition.txt"), Encoding.ASCII.GetBytes(dock.ToString())); }
+                catch (Exception ex) when (IsImageError(ex))
+                {
+                    // A read-only profile must not prevent dragging or reminders.
+                }
+            }
+
             internal Library(string folder, ImageSource fallback)
             {
                 this.folder = folder;

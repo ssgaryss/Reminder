@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 
 namespace RestReminder.Tests
 {
-    internal static class PetArtTests
+    internal static partial class PetArtTests
     {
         private static readonly string Folder = AppDomain.CurrentDomain.BaseDirectory;
         private static readonly SolidColorBrush PanelFill = new SolidColorBrush(Color.FromRgb(31, 43, 71));
@@ -75,12 +75,23 @@ namespace RestReminder.Tests
             Console.WriteLine("PASS  All four original poses animate within the stage");
             var pandaSheet = CheckArt("Panda", PandaArt.Draw);
             var pikachuSheet = CheckArt("Pikachu", PikachuArt.Draw);
+            CheckEdges();
             if (preview)
             {
                 ExportCatPreview(sheet);
                 ExportActionPreview("PandaActions", pandaSheet, PandaArt.Draw);
                 ExportActionPreview("PikachuActions", pikachuSheet, PikachuArt.Draw);
+                ExportEdgePreview();
             }
+        }
+
+        // Ignore sub-pixel noise and stop comparing as soon as there's a visible change.
+        private static bool Changed(byte[] a, byte[] b)
+        {
+            int changes = 0;
+            for (int i = 0; i < a.Length; ++i)
+                if (Math.Abs(a[i] - b[i]) >= 16 && ++changes >= 400) return true;
+            return false;
         }
 
         private static BitmapSource CheckArt(string pet, DrawPet draw)
@@ -119,15 +130,6 @@ namespace RestReminder.Tests
                 var pixels = new byte[256 * 256 * 4];
                 image.CopyPixels(pixels, 1024, 0);
                 return pixels;
-            }
-
-            // Ignore sub-pixel noise and stop comparing as soon as there's a visible change.
-            bool Changed(byte[] a, byte[] b)
-            {
-                int changes = 0;
-                for (int i = 0; i < a.Length; ++i)
-                    if (Math.Abs(a[i] - b[i]) >= 16 && ++changes >= 400) return true;
-                return false;
             }
 
             void CheckBounds(PetAction action, double seconds, bool waking, double? ambient = null)

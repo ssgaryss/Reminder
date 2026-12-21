@@ -32,6 +32,7 @@ namespace RestReminder
             Top = workArea.Top + (workArea.Height - Height) * .76;
             stateTimer.Tick += (_, _) => UpdateAction();
             pendingClick.Tick += (_, _) => Trigger(PetAction.Jump);
+            InitializeDocking();
             PreviewMouseRightButtonDown += (_, _) => pendingClick.Stop();
             Closed += (_, _) => StopBehavior();
             IsVisibleChanged += (_, _) =>
@@ -44,11 +45,15 @@ namespace RestReminder
                 KeepOnScreen();
                 clock.Restart();
                 UpdateAction(restart: true);
+                UpdatePeek(immediate: true);
             };
         }
 
         private void StopBehavior()
         {
+            peekDelay.Stop();
+            hovering = false;
+            SetPeek(PetEdge.None, animate: false);
             pendingClick.Stop();
             stateTimer.Stop();
             clock.Reset();
@@ -77,6 +82,7 @@ namespace RestReminder
             TimeSpan now = clock.Elapsed;
             PetAction action = behavior.Resolve(now, idle);
             if (restart || action != Pet.Action) Pet.Play(action, restart);
+            UpdatePeek();
             stateTimer.Interval = behavior.NextCheck(now, idle);
             stateTimer.Start();
         }
@@ -104,6 +110,7 @@ namespace RestReminder
             }
             dragStart = e.GetPosition(this);
             CaptureMouse();
+            UpdatePeek();
         }
 
         private void MoveBubble(object sender, MouseEventArgs e)
@@ -112,9 +119,17 @@ namespace RestReminder
             var delta = e.GetPosition(this) - dragStart;
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-            ReleaseMouseCapture();
-            if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove();
-            KeepOnScreen();
+            dragging = true;
+            try
+            {
+                ReleaseMouseCapture();
+                if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove();
+            }
+            finally
+            {
+                dragging = false;
+                DockAfterDrop();
+            }
         }
 
         private void EndDrag(object sender, MouseButtonEventArgs e)
@@ -122,6 +137,7 @@ namespace RestReminder
             // DragMove releases capture before moving. Only a click keeps it.
             if (!IsMouseCaptured) return;
             ReleaseMouseCapture();
+            UpdatePeek();
             var delta = e.GetPosition(this) - dragStart;
             if (!IsVisible || Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
                 Math.Abs(delta.Y) >= SystemParameters.MinimumVerticalDragDistance) return;
@@ -138,23 +154,15 @@ namespace RestReminder
 
         private IntPtr WindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            const int MouseActivate = 0x21, DisplayChange = 0x7E, SettingChange = 0x1A;
+            const int MouseActivate = 0x21, DisplayChange = 0x7E, SettingChange = 0x1A, DpiChange = 0x2E0;
             if (message == MouseActivate)
             {
                 handled = true;
                 return new IntPtr(3); // MA_NOACTIVATE: dragging must not steal keyboard focus.
             }
-            if (message == DisplayChange || message == SettingChange)
+            if (message == DisplayChange || message == SettingChange || message == DpiChange)
                 Dispatcher.BeginInvoke(new Action(KeepOnScreen));
             return IntPtr.Zero;
-        }
-
-        // Compare native screen pixels on the nearest display, including monitors
-        // with a different scale or a negative origin. Exclude the taskbar.
-        private void KeepOnScreen()
-        {
-            if (TryGetBounds(out var rect, out var area))
-                MoveWithin(handle, rect, area, rect.Left, rect.Top);
         }
 
         internal void PlaceToast(Window toast)
@@ -168,12 +176,15 @@ namespace RestReminder
             MoveWithin(target, card, area, x, y);
         }
 
-        private bool TryGetBounds(out NativeRect rect, out NativeRect area)
+        private bool TryGetBounds(out NativeRect rect, out NativeRect area, PetDock? saved = null)
         {
             rect = area = default;
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            if (!IsVisible || handle == IntPtr.Zero || !GetWindowRect(handle, out rect) ||
-                !GetMonitorInfo(MonitorFromWindow(handle, 2), ref info)) return false;
+            if (!IsVisible || handle == IntPtr.Zero || !GetWindowRect(handle, out rect)) return false;
+            var monitor = saved is PetDock dock
+                ? MonitorFromPoint(new NativePoint { X = dock.X, Y = dock.Y }, 2)
+                : MonitorFromWindow(handle, 2);
+            if (!GetMonitorInfo(monitor, ref info)) return false;
             area = info.Work;
             return true;
         }
@@ -186,6 +197,8 @@ namespace RestReminder
                 SetWindowPos(target, IntPtr.Zero, x, y, 0, 0, 0x01 | 0x04 | 0x10); // Move only, no activation.
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeRect
         {
@@ -201,6 +214,8 @@ namespace RestReminder
         private static extern bool GetLastInputInfo(ref LastInputInfo info);
         [DllImport("user32.dll")]
         private static extern uint GetDoubleClickTime();
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

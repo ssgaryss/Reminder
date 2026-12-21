@@ -21,6 +21,14 @@ namespace RestReminder
         private bool waking;
         private ImageSource? still;
         internal PetAction Action { get; private set; }
+        internal PetEdge PeekEdge { get; private set; }
+
+        internal void SetPeek(PetEdge edge)
+        {
+            if (PeekEdge == edge) return;
+            PeekEdge = edge;
+            if (Source == mascot) PaintMascot();
+        }
 
         public AnimatedPet()
         {
@@ -52,7 +60,9 @@ namespace RestReminder
         {
             double seconds = elapsed.Elapsed.TotalSeconds;
             using var dc = drawing.Open();
-            if (PetImage.Kind == PetKind.Pikachu)
+            if (PeekEdge != PetEdge.None)
+                PeekArt.Draw(dc, PetImage.Kind, PeekEdge, Action, seconds);
+            else if (PetImage.Kind == PetKind.Pikachu)
                 PikachuArt.Draw(dc, Action, seconds, waking, ambient.Elapsed.TotalSeconds);
             else if (PetImage.Kind == PetKind.Panda)
                 PandaArt.Draw(dc, Action, seconds, waking, ambient.Elapsed.TotalSeconds);

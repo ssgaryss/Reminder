@@ -134,7 +134,7 @@ namespace RestReminder
             c.Pop();
         }
 
-        private static void Head(DrawingContext c, Motion m, double seconds)
+        internal static void Head(DrawingContext c, Motion m, double seconds)
         {
             for (int side = -1; side <= 1; side += 2)
             {
