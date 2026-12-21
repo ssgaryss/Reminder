@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>RestReminder</RootNamespace>
+    <AssemblyName>RestReminder</AssemblyName>
+    <Product>晚安提醒</Product>
+    <AssemblyTitle>晚安提醒</AssemblyTitle>
+    <Description>每日 23:00 提醒休息并让电脑休眠</Description>
+    <ApplicationIcon>Moon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Compile Remove="tests\**\*.cs" />
+  </ItemGroup>
+</Project>
