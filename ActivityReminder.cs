@@ -71,8 +71,7 @@ namespace RestReminder
                     Serializer.Serialize(stream, items);
                     stream.Flush(true);
                 }
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
+                AtomicFile.Commit(temp, path);
             }
             finally
             {

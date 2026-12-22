@@ -55,6 +55,7 @@ namespace RestReminder
         {
             bubble ??= new DesktopBubble(RestoreSettings, Close, () => tooltip);
             bubble.Show();
+            session.AttachPet(bubble);
             Hide();
         }
 

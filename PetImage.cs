@@ -254,25 +254,7 @@ namespace RestReminder
                         stream.Write(data, 0, data.Length);
                         stream.Flush(true);
                     }
-                    if (File.Exists(path))
-                    {
-                        // Windows may still have a reader on a just-written file when
-                        // switching pets quickly. Retry briefly, keeping the old file
-                        // in place until its atomic replacement succeeds.
-                        for (int attempt = 0; ; ++attempt)
-                        {
-                            try
-                            {
-                                File.Replace(pending, path, null);
-                                break;
-                            }
-                            catch (IOException ex) when (attempt < 4 && IsBusy(ex) && File.Exists(pending))
-                            {
-                                System.Threading.Thread.Sleep(10 << attempt);
-                            }
-                        }
-                    }
-                    else File.Move(pending, path);
+                    AtomicFile.Commit(pending, path);
                 }
                 finally
                 {
@@ -280,12 +262,6 @@ namespace RestReminder
                 }
             }
 
-            private static bool IsBusy(IOException ex)
-            {
-                // Win32 sharing violation, lock violation, unable to remove replaced file.
-                int code = ex.HResult & 0xffff;
-                return code == 32 || code == 33 || code == 1175;
-            }
         }
     }
 }

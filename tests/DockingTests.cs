@@ -81,6 +81,7 @@ namespace RestReminder.Tests
             Check(bubble.Pet.PeekEdge == PetEdge.None, "Crossing the edge does not immediately hide the pet");
             Pump(700);
             Check(bubble.Pet.PeekEdge == PetEdge.Left, "Leaving the pet restores its peek after a short delay");
+            RestWindow(bubble);
 
             var card = new ActivityToast("喝水", "", false, bubble) { Opacity = 0 };
             try

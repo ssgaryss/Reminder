@@ -10,14 +10,26 @@ namespace RestReminder
         private readonly DispatcherTimer wave = new DispatcherTimer { Interval = PetBehavior.WaveDuration };
         internal bool IsPreview { get; }
         internal bool Snoozed { get; private set; }
+        internal RestPresentation? Presentation { get; }
 
-        internal ActivityToast(string title, string hint, bool preview, DesktopBubble? bubble = null)
+        internal ActivityToast(string title, string hint, bool preview, DesktopBubble? bubble = null, bool bedtime = false)
         {
             InitializeComponent();
             IsPreview = preview;
             PreviewBadge.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
             Heading.Text = title;
             Hint.Text = hint;
+            timeout.Tick += (_, _) => Close();
+            ContentRendered += (_, _) => timeout.Start();
+            Closed += (_, _) => { wave.Stop(); timeout.Stop(); };
+            if (bedtime || title.Trim() == "该休息了")
+            {
+                Presentation = new RestPresentation(this, title, hint, bubble);
+                Presentation.Sign.Done.Click += Dismiss;
+                Presentation.Sign.Later.Click += Snooze;
+                Presentation.Sign.CloseSign.Click += Dismiss;
+                return;
+            }
             Avatar.Play(PetAction.Wave);
             if (bubble?.IsVisible == true)
             {
@@ -52,13 +64,6 @@ namespace RestReminder
                 bubble?.Wave();
                 Avatar.Play(PetAction.Wave, restart: true);
                 wave.Start();
-            };
-            timeout.Tick += (_, _) => Close();
-            ContentRendered += (_, _) => timeout.Start();
-            Closed += (_, _) =>
-            {
-                wave.Stop();
-                timeout.Stop();
             };
         }
 

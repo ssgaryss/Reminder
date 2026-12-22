@@ -416,10 +416,11 @@ namespace RestReminder.Tests
                 Click(preview.SnoozeButton);
                 Check(!preview.Snoozed, "Preview cannot request a real snooze");
 
-                var toast = new ActivityToast("该休息了", "", false, bubble);
+                var toast = new ActivityToast("该休息了", "每天 23:00", false, bubble);
                 Render(toast, "Reminder");
-                Check(toast.Avatar.Action == PetAction.Wave, "Scheduled reminders also start with a wave");
-                Click(toast.SnoozeButton);
+                Check(toast.Presentation?.Sign.Message.Text == "该休息了" && !toast.ShowActivated &&
+                    toast.Topmost, "The rest reminder has a large sign and does not steal focus");
+                Click(toast.Presentation!.Sign.Later);
                 Check(!toast.IsPreview && toast.Snoozed, "Reminder snooze button requests a delay");
                 var dismissed = new ActivityToast("喝水", "", false);
                 Click(dismissed.CloseButton);
@@ -486,9 +487,9 @@ namespace RestReminder.Tests
                 var preview = FindVisual<Button>(window.Rows, b => b.Content as string == "预览");
                 Click(preview ?? throw new Exception("No preview button"));
                 var popup = Application.Current.Windows.OfType<ActivityToast>().Single();
-                Check(popup.IsVisible && popup.IsPreview && popup.Heading.Text == "该休息了",
-                    "List preview opens only a reminder card");
-                Click(popup.CloseButton);
+                Check(popup.IsVisible && popup.IsPreview && popup.Presentation?.Sign.Message.Text == "该休息了",
+                    "List preview uses the same rest sign");
+                Click(popup.Presentation!.Sign.CloseSign);
                 window.MinimizeToBubble();
                 Check(bubble.IsVisible && !window.IsVisible &&
                     Application.Current.Windows.OfType<DesktopBubble>().Count() == 1, "Minimize reuses the same pet");
@@ -523,6 +524,7 @@ namespace RestReminder.Tests
                 Changes();
                 PetActions();
                 DockGeometry();
+                RestTrajectory();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 try
                 {
@@ -532,6 +534,7 @@ namespace RestReminder.Tests
                     PetArtTests.Run(args.Contains("--preview"));
                     Editor(editorPath);
                     Notifications();
+                    RestControls();
                     if (args.Contains("--windows")) WindowLifecycle(editorPath);
                 }
                 finally { app.Shutdown(); }

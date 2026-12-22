@@ -82,6 +82,7 @@ namespace RestReminder.Tests
                 ExportActionPreview("PandaActions", pandaSheet, PandaArt.Draw);
                 ExportActionPreview("PikachuActions", pikachuSheet, PikachuArt.Draw);
                 ExportEdgePreview();
+                ExportRestPreview();
             }
         }
 

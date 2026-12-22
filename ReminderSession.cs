@@ -34,6 +34,8 @@ namespace RestReminder
 
         internal DateTime? NextDue(ReminderItem item) => clock.NextDue(item);
 
+        internal void AttachPet(DesktopBubble pet) => open?.Presentation?.Attach(pet);
+
         internal void Sync(List<ReminderItem> items)
         {
             clock.Sync(items, DateTime.Now);
@@ -79,7 +81,7 @@ namespace RestReminder
             string title = item.Title;
             if (item.RotateActivity)
                 title = Activities[(preview ? previewIndex++ : activityIndex) % Activities.Length];
-            var popup = new ActivityToast(title, item.ScheduleText, preview, getPet());
+            var popup = new ActivityToast(title, item.ScheduleText, preview, getPet(), bedtime: item.Id == "bedtime");
             open = popup;
             showing = item;
             popup.Closed += (_, _) =>
