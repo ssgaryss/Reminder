@@ -16,7 +16,7 @@ namespace RestReminder
         {
             new Motion(PetAction.Idle, "待机", "偶尔眨眨眼"),
             new Motion(PetAction.Jump, "跳跃", "单击桌面宠物"),
-            new Motion(PetAction.Wave, "挥手", "收到提醒时"),
+            new Motion(PetAction.Wave, "挥手", "右键菜单可预览"),
             new Motion(PetAction.Sleep, "睡觉", "键鼠空闲 5 分钟")
         };
 
@@ -120,7 +120,8 @@ namespace RestReminder
             public bool Playing { get; private set; }
             public bool Custom => PetImage.Kind == PetKind.Custom;
             public bool HasImage => Custom && PetImage.Has(Action);
-            public string Trigger => Custom && Action == PetAction.Idle ? "平时显示" : trigger;
+            public string Trigger => Custom && Action == PetAction.Idle ? "平时显示" :
+                Custom && Action == PetAction.Wave ? "举牌时显示" : trigger;
             public string ImportText => HasImage ? "更换" : "导入";
             public string PreviewLabel => "预览" + Name;
             public string ImportLabel => ImportText + Name + "图片";

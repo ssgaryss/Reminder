@@ -61,8 +61,6 @@ namespace RestReminder
             if (IsMouseCaptured) ReleaseMouseCapture();
         }
 
-        internal void Wave() => Trigger(PetAction.Wave);
-
         private void PreviewAction(object sender, RoutedEventArgs e) =>
             Trigger((PetAction)((MenuItem)sender).Tag, preview: true);
 
@@ -163,17 +161,6 @@ namespace RestReminder
             if (message == DisplayChange || message == SettingChange || message == DpiChange)
                 Dispatcher.BeginInvoke(new Action(KeepOnScreen));
             return IntPtr.Zero;
-        }
-
-        internal void PlaceToast(Window toast)
-        {
-            var target = new WindowInteropHelper(toast).Handle;
-            if (!TryGetBounds(out var pet, out var area) || !GetWindowRect(target, out var card)) return;
-            int x = pet.Left + (pet.Width - card.Width) / 2;
-            int above = pet.Top - area.Top;
-            int below = area.Bottom - pet.Bottom;
-            int y = above >= card.Height || above >= below ? pet.Top - card.Height : pet.Bottom;
-            MoveWithin(target, card, area, x, y);
         }
 
         private bool TryGetBounds(out NativeRect rect, out NativeRect area, PetDock? saved = null)

@@ -73,13 +73,13 @@
                     <RowDefinition Height="50"/>
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Path Fill="#8C5836" Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0"
-                          Data="M9,0 A9,9 0 1 0 18,10 A8,8 0 0 1 9,0Z M15 0L16 3L19 4L16 5L15 8L14 5L11 4L14 3Z"/>
+                    <Path Stroke="#8C5836" StrokeThickness="1.8" StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,7,0"
+                          Data="M9 1A8 8 0 1 1 9 17A8 8 0 1 1 9 1 M9 4.5V9L12 11"/>
                     <TextBlock x:Name="TimeLabel" FontSize="16" FontWeight="SemiBold" Foreground="#7D513C"/>
                 </StackPanel>
                 <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="0,0,0,9">
-                    <TextBlock x:Name="Message" FontSize="53" FontWeight="Bold"
-                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="367"/>
+                    <TextBlock x:Name="Message" FontSize="53" FontWeight="Bold" TextAlignment="Center"/>
                 </Viewbox>
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>

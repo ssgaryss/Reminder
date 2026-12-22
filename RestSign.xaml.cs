@@ -18,9 +18,18 @@ namespace RestReminder
         {
             InitializeComponent();
             Message.Text = title;
-            // Keep a renamed reminder readable in the same two-line space.
-            if (title.Length > 6) Message.FontSize = title.Length > 20 ? 23 : 32;
-            TimeLabel.Text = (preview ? "预览  ·  " : "") + (string.IsNullOrWhiteSpace(hint) ? "休息提醒" : hint);
+            // Let the Viewbox fit short messages on one line. Wrap longer ones
+            // before scaling would reduce the single line below 32 DIPs.
+            Message.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            const double lineWidth = 367;
+            double textWidth = Message.DesiredSize.Width / Message.FontSize;
+            if (textWidth * 32 > lineWidth)
+            {
+                Message.TextWrapping = TextWrapping.Wrap;
+                Message.MaxWidth = lineWidth;
+                Message.FontSize = Math.Max(20, Math.Min(32, Math.Floor(lineWidth / Math.Ceiling(textWidth / 2))));
+            }
+            TimeLabel.Text = (preview ? "预览  ·  " : "") + (string.IsNullOrWhiteSpace(hint) ? "桌面提醒" : hint);
             Mascot.Source = new DrawingImage(back);
             Paws.Source = new DrawingImage(grip);
             if (kind == PetKind.Custom)

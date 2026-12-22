@@ -205,7 +205,7 @@ namespace RestReminder.Tests
         private static void ExportCatPreview(BitmapSource samples)
         {
             // Use the exact same vector artwork and motion curves as the desktop window.
-            var labels = new[] { "待机", "单击跳跃", "提醒挥手", "空闲睡觉" };
+            var labels = new[] { "待机", "单击跳跃", "挥手互动", "空闲睡觉" };
             var background = new SolidColorBrush(Color.FromRgb(29, 35, 62));
             var font = new Typeface("Microsoft YaHei UI");
             BitmapSource Render(double elapsed) => Paint(640, 186, c =>
@@ -237,7 +237,7 @@ namespace RestReminder.Tests
             var ink = new SolidColorBrush(Color.FromRgb(255, 244, 225));
             var font = new Typeface(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal,
                 FontWeights.Bold, FontStretches.Normal);
-            var labels = new[] { "待机", "单击跳跃", "提醒挥手", "入睡与醒来" }
+            var labels = new[] { "待机", "单击跳跃", "挥手互动", "入睡与醒来" }
                 .Select(text => new FormattedText(text, CultureInfo.GetCultureInfo("zh-CN"),
                     FlowDirection.LeftToRight, font, 17, ink, 1)).ToArray();
             BitmapSource Render(double elapsed) => Paint(832, 256, c =>

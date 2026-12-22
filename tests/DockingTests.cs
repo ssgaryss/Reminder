@@ -83,19 +83,6 @@ namespace RestReminder.Tests
             Check(bubble.Pet.PeekEdge == PetEdge.Left, "Leaving the pet restores its peek after a short delay");
             RestWindow(bubble);
 
-            var card = new ActivityToast("喝水", "", false, bubble) { Opacity = 0 };
-            try
-            {
-                card.Show();
-                Check(bubble.Pet.PeekEdge == PetEdge.None && bubble.Pet.Action == PetAction.Wave,
-                    "An attached reminder reveals the full waving pet");
-                Pump(3780);
-                Check(bubble.Pet.PeekEdge == PetEdge.None && bubble.Pet.Action != PetAction.Wave,
-                    "The pet remains out while a reminder is still visible");
-            }
-            finally { card.Close(); }
-            Pump(750);
-            Check(bubble.Pet.PeekEdge == PetEdge.Left, "Closing the reminder allows the pet to tuck back in");
             bubble.Hide();
             Check(bubble.Pet.PeekEdge == PetEdge.None, "Hiding removes the peek clip and animation");
             bubble.Show();

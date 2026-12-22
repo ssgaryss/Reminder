@@ -40,23 +40,29 @@ namespace RestReminder.Tests
         private static void RestControls()
         {
             var regular = new ActivityToast("喝水", "每 45 分钟", false);
-            Check(regular.Presentation == null && regular.Avatar.Action == PetAction.Wave,
-                "Other reminders still use the compact waving card");
-            regular.Close();
+            var water = regular.Presentation.Sign;
+            Render(regular, "Water");
+            Check(water.Message.Text == "喝水" && water.TimeLabel.Text == "每 45 分钟",
+                "A custom interval reminder uses the sign with its own message and schedule");
+            Click(water.Later);
+            Check(regular.Snoozed, "A real water reminder can be snoozed from its sign");
 
-            var renamed = new ActivityToast("放下手机，给眼睛和肩膀休息一下，准备睡觉啦", "每天 22:30", true, bedtime: true);
-            var sign = renamed.Presentation!.Sign;
+            const string longTitle = "记得整理明天出门要带的文件和雨伞，顺便给手机和耳机充上电哦！";
+            var renamed = new ActivityToast(longTitle, "每天 22:30", true);
+            var sign = renamed.Presentation.Sign;
             Render(renamed, "RestRenamed");
-            Check(sign.Message.Text.StartsWith("放下手机") && sign.TimeLabel.Text.Contains("22:30"),
-                "The edited bedtime keeps its custom message and schedule on the sign");
+            Check(longTitle.Length == 30 && sign.Message.Text == longTitle &&
+                sign.Message.TextWrapping == TextWrapping.Wrap && sign.Message.ActualHeight > sign.Message.FontSize &&
+                sign.TimeLabel.Text.Contains("每天 22:30"),
+                "The sign wraps a full 30-character custom daily reminder and preserves the schedule");
             Click(sign.Later);
-            Check(!renamed.Snoozed, "Rest preview cannot change the actual reminder");
+            Check(!renamed.Snoozed, "Daily preview cannot change the actual reminder");
 
             foreach (var kind in new[] { PetKind.Panda, PetKind.Cat, PetKind.Pikachu })
             {
                 PetImage.SelectKind(kind);
                 var alert = new ActivityToast("该休息了", "每天 23:00", false);
-                var board = alert.Presentation!.Sign;
+                var board = alert.Presentation.Sign;
                 board.DrawAt(.2);
                 Check(!board.IsHitTestVisible && board.Opacity == 0, $"The {kind} sign cannot be clicked while jumping");
                 board.DrawAt(1.6);
@@ -72,7 +78,7 @@ namespace RestReminder.Tests
         {
             var saved = PetImage.Local.LoadDock();
             var original = DesktopBubble.RestScreen(bubble, 1);
-            var alert = new ActivityToast("该休息了", "每天 23:00", false, bubble) { Opacity = 0 };
+            var alert = new ActivityToast("起来站一站", "每 60 分钟", false, bubble) { Opacity = 0 };
             try
             {
                 alert.Show();
@@ -84,8 +90,9 @@ namespace RestReminder.Tests
                 var center = root.PointToScreen(new Point(root.ActualWidth / 2, root.ActualHeight / 2));
                 Check(Math.Abs(center.X - original.area.Left - original.area.Width / 2) < 3 &&
                     Math.Abs(center.Y - original.area.Top - original.area.Height / 2) < 3 &&
-                    alert.Presentation!.Sign.IsHitTestVisible, "Live sign is centered on the pet's own display");
-                var art = (DrawingImage)alert.Presentation!.Sign.Mascot.Source;
+                    alert.Presentation.Sign.IsHitTestVisible && alert.Presentation.Sign.Message.Text == "起来站一站",
+                    "The activity sign is centered on the peeking pet's own display");
+                var art = (DrawingImage)alert.Presentation.Sign.Mascot.Source;
                 Check(CountUpdates(art) > 0, "Pet remains animated while gripping the sign");
                 Click(alert.Presentation.Sign.Later);
                 Check(alert.Snoozed && !alert.IsVisible && bubble.Orb.IsVisible && bubble.Pet.PeekEdge == PetEdge.Left &&

@@ -36,15 +36,19 @@ namespace RestReminder.Tests
                 c.Pop();
                 c.DrawRectangle(PetDrawing.Paint("41121939"), null, area);
             });
-            var sign = new RestSign("该休息了", "每天 23:00", false);
-            RenderOptions.SetBitmapScalingMode(sign, BitmapScalingMode.HighQuality);
+            var walk = new RestSign("起来走一走", "每 60 分钟", false);
+            var water = new RestSign("喝水", "每 45 分钟", false);
+            RenderOptions.SetBitmapScalingMode(walk, BitmapScalingMode.HighQuality);
+            RenderOptions.SetBitmapScalingMode(water, BitmapScalingMode.HighQuality);
             BitmapSource Render(double elapsed) => Paint(width, height, c =>
             {
                 c.DrawImage(desktop, area);
-                // Start on the held sign for README viewers showing a static thumbnail.
-                // The final pause leads directly into the next jump.
-                double t = (elapsed + 1.86) % 6;
-                bool idle = t >= 4.32;
+                // Open on the activity sign for static thumbnails. Each three-second
+                // segment leaves the pet at its original spot before the next jump.
+                double phase = (elapsed + 1.32) % 6;
+                var sign = phase < 3 ? walk : water;
+                double t = phase % 3;
+                bool idle = t >= 2.55;
                 var frame = RestFlight.At(idle ? 0 : t, area, origin, scale);
                 if (idle || frame.Opacity > 0)
                 {

@@ -175,7 +175,7 @@ namespace RestReminder.Tests
                 state.Resolve(Ms(1650), zero) == PetAction.Idle, "Click jump lasts 1150 ms and takes priority over sleep");
             state.Trigger(PetAction.Wave, Ms(2000));
             Check(state.Resolve(Ms(4999), idle) == PetAction.Wave && state.Resolve(Ms(5000), idle) == PetAction.Sleep,
-                "A reminder wakes the pet for three seconds and then restores sleep");
+                "A wave wakes the pet for three seconds and then restores sleep");
             state.Trigger(PetAction.Wave, Ms(6000));
             state.Trigger(PetAction.Jump, Ms(6200));
             Check(state.Resolve(Ms(6200), zero) == PetAction.Jump && state.Resolve(Ms(7350), zero) == PetAction.Idle,
@@ -355,6 +355,14 @@ namespace RestReminder.Tests
                     "Save custom daily time through the editor");
                 Render(window, "FourItems");
                 Check(window.ListScroll.ScrollableHeight > 0, "Additional reminders can be scrolled into view");
+                var edit = FindVisual<Button>(window.Rows, b => b.ToolTip as string == "编辑提醒" &&
+                    b.DataContext is ReminderItem item && item.RotateActivity);
+                Click(edit ?? throw new Exception("No activity edit button"));
+                window.TitleInput.Text = "到阳台走一走";
+                Click(window.SaveButton);
+                var edited = ReminderStore.Load(path).Single(item => item.Id == "activity");
+                Check(edited.Title == "到阳台走一走" && !edited.RotateActivity,
+                    "Editing the activity title replaces the rotation with the chosen message");
                 Check(MainWindow.TryMinutes("23：46", true, out int min) && min == 1426 &&
                       MainWindow.TryMinutes("0:00", true, out min) && min == 0 &&
                       !MainWindow.TryMinutes("23:60", true, out _) &&
@@ -405,25 +413,24 @@ namespace RestReminder.Tests
                 var actions = bubble.Orb.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<PetAction>();
                 Check(new HashSet<PetAction>(actions).SetEquals(new[] { PetAction.Jump, PetAction.Wave, PetAction.Sleep }),
                     "Pet menu contains previews for jump, wave and sleep");
-                bubble.Wave();
-                Check(bubble.Pet.Action == PetAction.Idle, "A hidden desktop pet ignores reminder gestures");
-                var preview = new ActivityToast("起来走一走", "去接杯水，顺便在屋里走一圈。", true, bubble);
+                var preview = new ActivityToast("起来走一走", "每 60 分钟", true, bubble);
                 Render(preview, "Preview");
-                Check(preview.Avatar.Action == PetAction.Wave && preview.Avatar.Visibility == Visibility.Visible,
-                    "A reminder preview waves when no desktop pet is visible");
-                Check(preview.IsPreview && preview.Heading.Text == "起来走一走" && !preview.ShowActivated,
+                var sign = preview.Presentation.Sign;
+                Check(sign.TimeLabel.Text.Contains("每 60 分钟") && sign.TimeLabel.Text.Contains("预览"),
+                    "The activity sign shows its interval and preview status with a hidden desktop pet");
+                Check(preview.IsPreview && sign.Message.Text == "起来走一走" && !preview.ShowActivated,
                     "Preview shows the requested activity without taking focus");
-                Click(preview.SnoozeButton);
+                Click(sign.Later);
                 Check(!preview.Snoozed, "Preview cannot request a real snooze");
 
                 var toast = new ActivityToast("该休息了", "每天 23:00", false, bubble);
                 Render(toast, "Reminder");
-                Check(toast.Presentation?.Sign.Message.Text == "该休息了" && !toast.ShowActivated &&
+                Check(toast.Presentation.Sign.Message.Text == "该休息了" && !toast.ShowActivated &&
                     toast.Topmost, "The rest reminder has a large sign and does not steal focus");
-                Click(toast.Presentation!.Sign.Later);
+                Click(toast.Presentation.Sign.Later);
                 Check(!toast.IsPreview && toast.Snoozed, "Reminder snooze button requests a delay");
                 var dismissed = new ActivityToast("喝水", "", false);
-                Click(dismissed.CloseButton);
+                Click(dismissed.Presentation.Sign.CloseSign);
                 Check(!dismissed.Snoozed, "Closing a reminder does not request a delay");
             }
             finally { bubble.Close(); }
@@ -442,6 +449,45 @@ namespace RestReminder.Tests
             Dispatcher.PushFrame(frame);
             image.Changed -= Updated;
             return updates;
+        }
+
+        private static void ActivityPreviews(string path)
+        {
+            var activity = new ReminderItem { Id = "activity", Title = "起来活动", Minutes = 60, RotateActivity = true };
+            int changes = 0;
+            using (var session = new ReminderSession(() => ++changes, () => null))
+            {
+                ActivityToast ShowPreview(ReminderItem item)
+                {
+                    session.Preview(item);
+                    var popup = Application.Current.Windows.OfType<ActivityToast>().Single();
+                    popup.Opacity = 0;
+                    return popup;
+                }
+
+                session.Sync(new List<ReminderItem> { activity });
+                var due = session.NextDue(activity);
+                ActivityToast? previous = null;
+                foreach (var title in new[] { "起来站一站", "起来走一走", "伸个懒腰，放松一下", "起来站一站" })
+                {
+                    var popup = ShowPreview(activity);
+                    var sign = popup.Presentation.Sign;
+                    Check(previous?.IsVisible != true && popup.IsVisible && popup.IsPreview &&
+                        sign.Message.Text == title && sign.TimeLabel.Text.Contains(activity.ScheduleText),
+                        $"A single activity preview rotates to {title}");
+                    previous = popup;
+                }
+                Click(previous!.Presentation.Sign.Later);
+                Check(!previous.Snoozed && due.HasValue && session.NextDue(activity) == due && changes == 0,
+                    "Replacing and dismissing activity previews never changes the real interval");
+                var edited = ReminderStore.Load(path).Single(item => item.Id == activity.Id);
+                session.Sync(new List<ReminderItem> { edited });
+                var custom = ShowPreview(edited);
+                Check(custom.Presentation.Sign.Message.Text == edited.Title,
+                    "The renamed activity uses the edited title on its sign");
+            }
+            Check(!Application.Current.Windows.OfType<ActivityToast>().Any() && changes == 0,
+                "Disposing the session closes its preview without scheduling reminders");
         }
 
         private static void WindowLifecycle(string path)
@@ -471,14 +517,21 @@ namespace RestReminder.Tests
                     item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                     Check(bubble.Pet.Action == (PetAction)item.Tag, $"Pet menu plays {item.Tag}");
                 }
-                var attached = new ActivityToast("喝水", "", false, bubble) { Opacity = 0 };
+                var original = DesktopBubble.RestScreen(bubble, 1);
+                var attached = new ActivityToast("喝水", "每 45 分钟", false, bubble) { Opacity = 0 };
                 try
                 {
                     attached.Show();
-                    Check(bubble.Pet.Action == PetAction.Wave && attached.Avatar.Visibility == Visibility.Collapsed,
-                        "A visible pet waves instead of duplicating the avatar inside the card");
+                    Pump(1150);
+                    var sign = attached.Presentation.Sign;
+                    Check(!bubble.Orb.IsVisible && sign.IsHitTestVisible && sign.Message.Text == "喝水",
+                        "An undocked pet is replaced by one interactive water reminder");
+                    Click(sign.Done);
+                    Check(!attached.IsVisible && !attached.Snoozed && bubble.Orb.IsVisible &&
+                        bubble.DockedEdge == PetEdge.None && DesktopBubble.RestScreen(bubble, 1) == original,
+                        "Acknowledging water returns the undocked pet to the same position");
                 }
-                finally { attached.Close(); }
+                finally { if (attached.IsVisible) attached.Close(); }
                 var restore = menu.Single(i => (string)i.Header == "打开桌面提醒");
                 restore.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Check(window.IsVisible && !bubble.IsVisible, "Pet menu opens the settings window");
@@ -487,14 +540,15 @@ namespace RestReminder.Tests
                 var preview = FindVisual<Button>(window.Rows, b => b.Content as string == "预览");
                 Click(preview ?? throw new Exception("No preview button"));
                 var popup = Application.Current.Windows.OfType<ActivityToast>().Single();
-                Check(popup.IsVisible && popup.IsPreview && popup.Presentation?.Sign.Message.Text == "该休息了",
+                popup.Opacity = 0;
+                Check(popup.IsVisible && popup.IsPreview && popup.Presentation.Sign.Message.Text == "该休息了",
                     "List preview uses the same rest sign");
-                Click(popup.Presentation!.Sign.CloseSign);
+                Click(popup.Presentation.Sign.CloseSign);
                 window.MinimizeToBubble();
                 Check(bubble.IsVisible && !window.IsVisible &&
                     Application.Current.Windows.OfType<DesktopBubble>().Count() == 1, "Minimize reuses the same pet");
                 Check(bubble.Pet.Action == PetAction.Idle || bubble.Pet.Action == PetAction.Sleep,
-                    "The hidden pet discarded the wave and now reflects actual idle time");
+                    "The hidden pet discarded the preview and now reflects actual idle time");
             }
             finally { window.Close(); }
             Check(!Application.Current.Windows.OfType<DesktopBubble>().Any(), "Exit closes the desktop pet");
@@ -535,7 +589,11 @@ namespace RestReminder.Tests
                     Editor(editorPath);
                     Notifications();
                     RestControls();
-                    if (args.Contains("--windows")) WindowLifecycle(editorPath);
+                    if (args.Contains("--windows"))
+                    {
+                        ActivityPreviews(editorPath);
+                        WindowLifecycle(editorPath);
+                    }
                 }
                 finally { app.Shutdown(); }
                 Console.WriteLine($"{passed} checks passed.");

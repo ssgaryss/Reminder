@@ -37,10 +37,6 @@ namespace RestReminder
             stage.Children.Add(traveler);
             stage.Children.Add(Sign);
             window.Content = new Viewbox { Child = stage, Stretch = Stretch.Uniform };
-            window.Background = null;
-            window.SizeToContent = SizeToContent.Manual;
-            window.Width = 480;
-            window.Height = 440;
             window.Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - 480) / 2;
             window.Top = SystemParameters.WorkArea.Top + (SystemParameters.WorkArea.Height - 440) / 2;
             animation.Tick += (_, _) => DrawFrame();

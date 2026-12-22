@@ -13,7 +13,7 @@ namespace RestReminder
             Interval = TimeSpan.FromMilliseconds(650)
         };
         private PetDock? savedPosition;
-        private bool dragging, reminderVisible, hovering;
+        private bool dragging, hovering;
         internal PetEdge DockedEdge { get; private set; }
 
         private void InitializeDocking()
@@ -26,17 +26,6 @@ namespace RestReminder
             Orb.ContextMenu.Opened += (_, _) => UpdatePeek();
             Orb.ContextMenu.Closed += (_, _) => UpdatePeek();
             Loaded += (_, _) => KeepOnScreen();
-        }
-
-        // Keep the pet out until the reminder is dismissed, even after the
-        // three-second wave animation returns to idle.
-        internal void TrackReminder(ActivityToast toast)
-        {
-            toast.IsVisibleChanged += (_, _) =>
-            {
-                reminderVisible = toast.IsVisible;
-                UpdatePeek();
-            };
         }
 
         private void SelectEdge(PetEdge edge)
@@ -93,7 +82,7 @@ namespace RestReminder
         private void UpdatePeek(bool immediate = false)
         {
             bool tuck = DockedEdge != PetEdge.None && IsVisible && !dragging && !IsMouseCaptured &&
-                !hovering && !Orb.ContextMenu.IsOpen && !reminderVisible &&
+                !hovering && !Orb.ContextMenu.IsOpen &&
                 !pendingClick.IsEnabled && !behavior.IsTemporary(clock.Elapsed);
             if (!tuck || immediate)
             {

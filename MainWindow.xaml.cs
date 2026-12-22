@@ -129,7 +129,7 @@ namespace RestReminder
             Hint.Foreground = Brushes.LightSteelBlue;
             Hint.Text = editing?.RotateActivity == true
                 ? "保留原名称时，会轮流提醒站立、走动和伸展。"
-                : daily ? "到点显示提醒气泡，不会改变电脑电源状态。" : "可以设置 1 到 1440 分钟，例如每 45 分钟喝水。";
+                : daily ? "到点时，宠物会跳到屏幕中央举牌提醒。" : "每隔 1 到 1440 分钟举牌提醒，例如每 45 分钟喝水。";
         }
 
         private void Error(string message)
