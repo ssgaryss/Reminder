@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -11,6 +12,17 @@ using Microsoft.Win32;
 namespace RestReminder
 {
     internal enum PetKind { Pikachu, Panda, Cat, Custom }
+
+    internal static class PetSize
+    {
+        public const int Minimum = 50;
+        public const int Maximum = 200;
+        public const int Default = 100;
+
+        // The desktop window uses device-independent units. WPF applies the
+        // monitor's DPI once, independently of the user's size preference.
+        internal static double Side(int percent) => Math.Round(116.0 * percent / Default);
+    }
 
     public static class PetImage
     {
@@ -117,9 +129,40 @@ namespace RestReminder
         {
             private readonly string folder;
             private readonly string modePath;
+            private readonly string sizePath;
             private readonly ImageSource fallback;
             private readonly Dictionary<PetAction, (ImageSource Frame, byte[]? Animation)?> cache = new();
             internal PetKind Kind { get; private set; }
+            internal int SizePercent { get; private set; }
+
+            private int ReadSize()
+            {
+                try
+                {
+                    if (File.Exists(sizePath) && new FileInfo(sizePath).Length <= 16 &&
+                        int.TryParse(File.ReadAllText(sizePath), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) &&
+                        value >= PetSize.Minimum && value <= PetSize.Maximum)
+                        return value;
+                }
+                catch (Exception ex) when (IsImageError(ex)) { }
+                return PetSize.Default;
+            }
+
+            internal void SaveSize(int percent)
+            {
+                if (percent < PetSize.Minimum || percent > PetSize.Maximum)
+                    throw new ArgumentOutOfRangeException(nameof(percent));
+                if (percent == SizePercent) return;
+                try
+                {
+                    Write(sizePath, Encoding.ASCII.GetBytes(percent.ToString(CultureInfo.InvariantCulture)));
+                    SizePercent = percent;
+                }
+                catch (Exception ex) when (IsImageError(ex))
+                {
+                    throw new InvalidOperationException("无法保存宠物大小，请检查文件夹权限。", ex);
+                }
+            }
 
             internal PetDock? LoadDock()
             {
@@ -146,6 +189,8 @@ namespace RestReminder
                 this.folder = folder;
                 this.fallback = fallback;
                 modePath = Path.Combine(folder, "PetMode.txt");
+                sizePath = Path.Combine(folder, "PetSize.txt");
+                SizePercent = ReadSize();
                 // Older installations have no mode setting. Preserve their selected idle image.
                 Kind = ReadMode() ?? (Has(PetAction.Idle) ? PetKind.Custom : PetKind.Pikachu);
             }

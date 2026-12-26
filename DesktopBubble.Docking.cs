@@ -63,6 +63,17 @@ namespace RestReminder
             UpdatePeek();
         }
 
+        private void ApplyPetSize()
+        {
+            // The settings dialog hides this window. Capture its old center
+            // before enlarging it so an adjacent monitor cannot take the pet.
+            double side = PetSize.Side(PetImage.Local.SizePercent);
+            if (Width == side && Height == side) return;
+            if (savedPosition == null && TryGetBounds(out var rect, out _))
+                savedPosition = new PetDock(DockedEdge, rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+            Width = Height = side;
+        }
+
         private void KeepOnScreen()
         {
             if (dragging || !TryGetBounds(out var rect, out var area, savedPosition)) return;

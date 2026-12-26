@@ -11,6 +11,7 @@ namespace RestReminder
     public partial class PetSettings : Window
     {
         private readonly DispatcherTimer returnToIdle = new DispatcherTimer();
+        private readonly DispatcherTimer saveSizeDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         private readonly Dictionary<RadioButton, PetKind> modes;
         private readonly Motion[] motions =
         {
@@ -23,6 +24,20 @@ namespace RestReminder
         public PetSettings()
         {
             InitializeComponent();
+            MaxHeight = SystemParameters.WorkArea.Height;
+            PetSizeSlider.Minimum = PetSize.Minimum;
+            PetSizeSlider.Maximum = PetSize.Maximum;
+            PetSizeSlider.Value = PetImage.Local.SizePercent;
+            PreviewStage.Width = PreviewStage.Height = PetSize.Side(PetSize.Maximum);
+            UpdateSizePreview();
+            PetSizeSlider.ValueChanged += (_, _) =>
+            {
+                UpdateSizePreview();
+                saveSizeDelay.Stop();
+                saveSizeDelay.Start();
+            };
+            saveSizeDelay.Tick += (_, _) => SaveSize();
+            Closing += (_, _) => SaveSize();
             modes = new()
             {
                 [PikachuMode] = PetKind.Pikachu,
@@ -35,7 +50,35 @@ namespace RestReminder
             Refresh(PetAction.Idle);
         }
 
-        private void OnClosed(object? sender, EventArgs e) => returnToIdle.Stop();
+        private void UpdateSizePreview()
+        {
+            int percent = (int)Math.Round(PetSizeSlider.Value);
+            SizeLabel.Text = $"{percent}%";
+            double side = PetSize.Side(percent);
+            PetPreview.Width = PetPreview.Height = side;
+            PetShadow.Width = side * .82;
+            PetShadow.Height = side * .08;
+        }
+
+        private void ResetSize(object sender, RoutedEventArgs e) => PetSizeSlider.Value = PetSize.Default;
+
+        private void SaveSize()
+        {
+            saveSizeDelay.Stop();
+            try { PetImage.Local.SaveSize((int)Math.Round(PetSizeSlider.Value)); }
+            catch (InvalidOperationException ex)
+            {
+                PetSizeSlider.Value = PetImage.Local.SizePercent;
+                saveSizeDelay.Stop();
+                MessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void OnClosed(object? sender, EventArgs e)
+        {
+            saveSizeDelay.Stop();
+            returnToIdle.Stop();
+        }
 
         private void DragHeader(object sender, MouseButtonEventArgs e)
         {

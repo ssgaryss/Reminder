@@ -203,6 +203,14 @@ namespace RestReminder.Tests
                 var pets = Open();
                 Check(pets.Kind == PetKind.Pikachu && !pets.Has(PetAction.Idle) && pets.For(PetAction.Wave).Frame == fallback,
                     "Fresh library starts with Pikachu and has no custom images");
+                Check(pets.SizePercent == 100, "Missing size setting preserves the original pet size");
+                pets.SaveSize(85);
+                Check(pets.SizePercent == 85 && Open().SizePercent == 85, "Pet size survives a restart");
+                foreach (string value in new[] { "broken", "49", "201" })
+                {
+                    File.WriteAllText(Path.Combine(folder, "PetSize.txt"), value);
+                    Check(Open().SizePercent == 100, $"Ignore invalid pet size '{value}'");
+                }
 
                 File.WriteAllBytes(Path.Combine(folder, "Pet.png"), png);
                 pets = Open();
@@ -373,6 +381,42 @@ namespace RestReminder.Tests
                       !MainWindow.TryMinutes("1441", false, out _), "Custom intervals from 1 to 1440 minutes");
             }
             finally { window.Close(); }
+        }
+
+        private static void SizeSettings()
+        {
+            var settings = new PetSettings();
+            try
+            {
+                var slider = settings.PetSizeSlider;
+                Check(slider.Minimum == 50 && slider.Maximum == 200 && slider.Value == 100,
+                    "Pet size starts at 100% with a 50% to 200% range");
+                slider.Value = slider.Minimum;
+                Render(settings, "PetSizeSmall");
+                double small = settings.PetPreview.ActualWidth;
+                var track = (Track)slider.Template.FindName("PART_Track", slider);
+                double travel = track.ActualWidth - track.Thumb.ActualWidth;
+                track.Thumb.RaiseEvent(new DragDeltaEventArgs(travel / 2, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+                Check(slider.Value == 125 && settings.SizeLabel.Text == "125%",
+                    "Dragging the thumb to the middle selects and previews 125%");
+                Pump(400);
+                Check(PetImage.Local.SizePercent == 125, "Pausing a drag saves the size without closing settings");
+                slider.Value = slider.Maximum;
+                Render(settings, "PetSizeLarge");
+                Check(small > 0 && settings.PetPreview.ActualWidth > small,
+                    "Changing size updates the pet preview before closing settings");
+            }
+            finally { settings.Close(); }
+
+            var reopened = new PetSettings();
+            try
+            {
+                Check(reopened.PetSizeSlider.Value == 200, "Reopening settings restores the chosen size");
+                Click(reopened.ResetPetSize);
+                Check(reopened.PetSizeSlider.Value == 100, "Reset returns the slider to 100%");
+            }
+            finally { reopened.Close(); }
+            Check(PetImage.Local.SizePercent == 100, "Reset saves the default desktop pet size");
         }
 
         private static void Notifications()
@@ -587,6 +631,7 @@ namespace RestReminder.Tests
                     PetImages();
                     PetArtTests.Run(args.Contains("--preview"));
                     Editor(editorPath);
+                    SizeSettings();
                     Notifications();
                     RestControls();
                     if (args.Contains("--windows"))
@@ -612,6 +657,7 @@ namespace RestReminder.Tests
                 {
                     File.Delete(Path.Combine(temp, "PetMode.txt"));
                     File.Delete(Path.Combine(temp, "PetPosition.txt"));
+                    File.Delete(Path.Combine(temp, "PetSize.txt"));
                     Directory.Delete(temp);
                 }
             }

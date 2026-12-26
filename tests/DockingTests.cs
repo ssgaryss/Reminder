@@ -136,6 +136,25 @@ namespace RestReminder.Tests
                 PetImage.Local.LoadDock()?.Edge == PetEdge.None, "Menu command undocks the pet");
             Toggle();
             Check(bubble.DockedEdge == PetEdge.Left, "Menu command selects the closest edge");
+            // Growing against the right edge requires moving the left side of
+            // the window, while shrinking must keep the pet flush to the edge.
+            bubble.Left = area.Right - bubble.Width - 4;
+            bubble.DockAfterDrop();
+            var originalArea = DesktopBubble.RestScreen(bubble, 1).area;
+            foreach (int percent in new[] { 200, 50, 100 })
+            {
+                bubble.Hide();
+                PetImage.Local.SaveSize(percent);
+                bubble.Show();
+                Pump(100);
+                var (work, rect) = DesktopBubble.RestScreen(bubble, 1);
+                double expected = 116 * percent / 100.0 * VisualTreeHelper.GetDpi(bubble).DpiScaleX;
+                Check(Math.Abs(rect.Width - expected) <= 1 && Math.Abs(rect.Height - expected) <= 1 &&
+                    work == originalArea && work.Contains(rect) && rect.Right == work.Right &&
+                    bubble.DockedEdge == PetEdge.Right && bubble.Pet.PeekEdge == PetEdge.Right &&
+                    bubble.Orb.Clip != null && Math.Abs(bubble.Orb.Clip.Bounds.Right - bubble.Width) < 1,
+                    $"Reused pet at {percent}% stays on its screen with the right peek clip resized");
+            }
             bubble.Left = area.Left + (area.Width - bubble.Width) / 2;
             bubble.DockAfterDrop();
             Check(bubble.DockedEdge == PetEdge.None && bubble.Orb.Clip == null,

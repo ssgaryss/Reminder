@@ -27,6 +27,7 @@ namespace RestReminder
             this.exit = exit;
             this.tooltip = tooltip;
             InitializeComponent();
+            Width = Height = PetSize.Side(PetImage.Local.SizePercent);
             var workArea = SystemParameters.WorkArea;
             Left = workArea.Right - Width - 10;
             Top = workArea.Top + (workArea.Height - Height) * .76;
@@ -42,6 +43,7 @@ namespace RestReminder
                     StopBehavior();
                     return;
                 }
+                ApplyPetSize();
                 KeepOnScreen();
                 clock.Restart();
                 UpdateAction(restart: true);

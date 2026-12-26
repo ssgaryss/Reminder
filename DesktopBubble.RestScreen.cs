@@ -32,7 +32,7 @@ namespace RestReminder
                 var endPoint = petView.PointToScreen(new Point(petView.ActualWidth, petView.ActualHeight));
                 return (area, new Rect(startPoint, endPoint));
             }
-            double size = Math.Min(116 * dpi, Math.Min(area.Width, area.Height));
+            double size = Math.Min(PetSize.Side(PetImage.Local.SizePercent) * dpi, Math.Min(area.Width, area.Height));
             var start = new Rect(area.Right - size - 10 * dpi, area.Top + (area.Height - size) * .76, size, size);
             return (area, start);
         }
